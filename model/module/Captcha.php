@@ -1,0 +1,379 @@
+<?php
+namespace MiMFa\Module;
+
+use MiMFa\Library\Struct;
+use MiMFa\Library\Convert;
+use MiMFa\Library\Storage;
+use Override;
+
+/**
+ * CAPTCHA Module - Image generator CAPTCHA acceptor
+ * Integrates CAPTCHA validation into selected forms on aseqbase website
+ *
+ * @copyright All rights are reserved for MiMFa Development Group
+ * @author Mohammad Fathi
+ * @see https://aseqbase.ir, https://github.com/aseqbase/aseqbase
+ * @link https://github.com/aseqbase/aseqbase/wiki/Modules#captcha See the Documentation
+ */
+class Captcha extends Module
+{
+    public $ConfigId = null;
+    public $ConfigName = "default";
+    public $SessionId = null;
+    public $Code = null;
+    public $InputName = "captcha_code";
+    public $RefreshLabel = "Refresh";
+    public $RefreshIcon = "rotate-right";
+    public $Class = "captcha-container";
+    public $ImageClass = "captcha-image";
+    public $InputClass = "captcha-input";
+    public $AllowRefresh = true;
+    public $ShowLabel = true;
+    public $Label = "CAPTCHA Code";
+    public $Placeholder = "Enter the code above";
+    public $Required = true;
+    public $ErrorMessage = "Invalid CAPTCHA code";
+    public $CaseSensitive = false;
+    public $AutoValidate = true;
+
+    // Image generation properties
+    public $Width = 200;
+    public $Height = 80;
+    public $FontSize = 30;
+    public $FontPath = null;
+    public $BackgroundColor = [240, 240, 240];
+    public $TextColor = [0, 0, 0];
+    public $NoiseLevel = 3;
+    public $DistortionLevel = 2;
+    public $Length = 5;
+    public $AllowedChars = [];
+    public $ExpiryMinutes = 10;
+
+    /**
+     * Create the CAPTCHA module
+     * @param string|null $configName Configuration name to use
+     * @param array|null $allowedChars Allowed Unicode characters
+     */
+    public function __construct($configName = null, $allowedChars = null)
+    {
+        parent::__construct();
+        $this->ConfigName = $configName ?? $this->ConfigName;
+        $this->AllowedChars = $allowedChars ?? $this->AllowedChars;
+        $this->loadConfig();
+        $this->generateSession();
+    }
+
+    /**
+     * Load configuration from database
+     */
+    public function loadConfig()
+    {
+        $config = table("Captcha_Config")->SelectRow("*", ["Name=:name AND Status=1"], [":name" => $this->ConfigName]);
+        if ($config) {
+            $this->ConfigId = $config["Id"];
+            $this->Width = $config["Width"] ?? $this->Width;
+            $this->Height = $config["Height"] ?? $this->Height;
+            $this->FontSize = $config["FontSize"] ?? $this->FontSize;
+            $this->NoiseLevel = $config["NoiseLevel"] ?? $this->NoiseLevel;
+            $this->DistortionLevel = $config["DistortionLevel"] ?? $this->DistortionLevel;
+            $this->Length = $config["Length"] ?? $this->Length;
+            $this->ExpiryMinutes = $config["ExpiryMinutes"] ?? $this->ExpiryMinutes;
+            $this->AllowedChars = json_decode($config["AllowedChars"] ?? "[]", true) ?: $this->AllowedChars;
+            if (empty($this->AllowedChars)) {
+                $this->AllowedChars = range('A', 'Z');
+            }
+        }
+    }
+
+    /**
+     * Generate a new CAPTCHA session
+     */
+    public function generateSession()
+    {
+        $this->SessionId = bin2hex(random_bytes(32));
+        $this->Code = $this->generateCode();
+
+        $expiresAt = date('Y-m-d H:i:s', strtotime("+{$this->ExpiryMinutes} minutes"));
+        $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
+        $ua = $_SERVER['HTTP_USER_AGENT'] ?? '';
+
+        table("Captcha_Session")->Insert([
+            "Id" => $this->SessionId,
+            "ConfigId" => $this->ConfigId,
+            "Code" => $this->CaseSensitive ? $this->Code : strtoupper($this->Code),
+            "IpAddress" => $ip,
+            "UserAgent" => $ua,
+            "ExpiresAt" => $expiresAt
+        ]);
+
+        return $this->SessionId;
+    }
+
+    /**
+     * Generate random CAPTCHA code
+     */
+    public function generateCode()
+    {
+        $chars = $this->AllowedChars;
+        if (empty($chars)) {
+            $chars = array_merge(range('A', 'Z'), range('0', '9'));
+        }
+
+        $code = '';
+        $maxIndex = count($chars) - 1;
+        for ($i = 0; $i < $this->Length; $i++) {
+            $code .= $chars[random_int(0, $maxIndex)];
+        }
+        return $code;
+    }
+
+    /**
+     * Get CAPTCHA image URL
+     */
+    public function getImageUrl()
+    {
+        return "/captcha/image/{$this->SessionId}";
+    }
+
+    /**
+     * Validate CAPTCHA code
+     * @param string $inputCode The user input code
+     * @param string|null $sessionId The session ID (optional, uses current if not provided)
+     * @return bool True if valid, false otherwise
+     */
+    public function validate($inputCode, $sessionId = null)
+    {
+        $sessionId = $sessionId ?? $this->SessionId ?? popReceived("captcha_session", null, "POST");
+        if (!$sessionId) {
+            return false;
+        }
+
+        $session = table("Captcha_Session")->SelectRow("*", [
+            "Id=:id AND ExpiresAt > NOW() AND IsUsed=0"
+        ], [":id" => $sessionId]);
+
+        if (!$session) {
+            return false;
+        }
+
+        $expectedCode = $session["Code"];
+        $inputCode = $this->CaseSensitive ? $inputCode : strtoupper(trim($inputCode));
+
+        if ($inputCode !== $expectedCode) {
+            return false;
+        }
+
+        // Mark as used
+        table("Captcha_Session")->Update([
+            "IsUsed" => 1,
+            "UsedAt" => date('Y-m-d H:i:s')
+        ], ["Id=:id"], [":id" => $sessionId]);
+
+        return true;
+    }
+
+    /**
+     * Get CAPTCHA image as binary data
+     */
+    public function getImage()
+    {
+        if (!$this->Code) {
+            $this->generateSession();
+        }
+
+        $image = imagecreatetruecolor($this->Width, $this->Height);
+
+        // Background
+        $bgColor = imagecolorallocate($image, ...$this->BackgroundColor);
+        imagefill($image, 0, 0, $bgColor);
+
+        // Add noise
+        if ($this->NoiseLevel > 0) {
+            $this->addNoise($image);
+        }
+
+        // Add distortion lines
+        if ($this->DistortionLevel > 0) {
+            $this->addDistortion($image);
+        }
+
+        // Draw text
+        $textColor = imagecolorallocate($image, ...$this->TextColor);
+        $fontSize = $this->FontSize;
+        $charWidth = $this->Width / max(1, $this->Length);
+        $x = 10;
+        $y = $this->Height / 2 + $fontSize / 3;
+
+        for ($i = 0; $i < strlen($this->Code); $i++) {
+            $char = $this->Code[$i];
+            $angle = random_int(-15, 15);
+            $charX = $x + $i * $charWidth + random_int(-3, 3);
+            $charY = $y + random_int(-5, 5);
+
+            if ($this->FontPath && file_exists($this->FontPath)) {
+                imagettftext($image, $fontSize, $angle, $charX, $charY, $textColor, $this->FontPath, $char);
+            } else {
+                imagestring($image, 5, $charX, $charY - $fontSize/2, $char, $textColor);
+            }
+        }
+
+        // Add more noise on top
+        if ($this->NoiseLevel > 2) {
+            $this->addNoise($image, true);
+        }
+
+        header('Content-Type: image/png');
+        imagepng($image);
+        imagedestroy($image);
+    }
+
+    /**
+     * Add noise to image
+     */
+    private function addNoise($image, $onTop = false)
+    {
+        $width = imagesx($image);
+        $height = imagesy($image);
+        $noiseCount = $width * $height / 150 * $this->NoiseLevel;
+
+        for ($i = 0; $i < $noiseCount; $i++) {
+            $x = random_int(0, $width - 1);
+            $y = random_int(0, $height - 1);
+            $color = imagecolorallocate($image, random_int(0, 255), random_int(0, 255), random_int(0, 255));
+            imagesetpixel($image, $x, $y, $color);
+        }
+
+        // Add random lines
+        $lineCount = $this->NoiseLevel;
+        for ($i = 0; $i < $lineCount; $i++) {
+            $x1 = random_int(0, $width);
+            $y1 = random_int(0, $height);
+            $x2 = random_int(0, $width);
+            $y2 = random_int(0, $height);
+            $color = imagecolorallocate($image, random_int(100, 200), random_int(100, 200), random_int(100, 200));
+            imageline($image, $x1, $y1, $x2, $y2, $color);
+        }
+    }
+
+    /**
+     * Add distortion to image
+     */
+    private function addDistortion($image)
+    {
+        $width = imagesx($image);
+        $height = imagesy($image);
+
+        for ($i = 0; $i < $this->DistortionLevel; $i++) {
+            $x1 = random_int(0, $width);
+            $y1 = random_int(0, $height);
+            $x2 = random_int(0, $width);
+            $y2 = random_int(0, $height);
+            $color = imagecolorallocate($image, random_int(150, 220), random_int(150, 220), random_int(150, 220));
+            imageellipse($image, $x1, $y1, random_int(20, 80), random_int(20, 80), $color);
+        }
+    }
+
+    #[Override]
+    public function GetInner()
+    {
+        if (!$this->Code) {
+            $this->generateSession();
+        }
+
+        $hiddenInput = Struct::HiddenInput("captcha_session", $this->SessionId);
+        $imageUrl = $this->getImageUrl();
+
+        $content = [];
+
+        if ($this->ShowLabel) {
+            $content[] = Struct::Label($this->Label, ["for" => $this->InputName, "class" => "captcha-label"]);
+        }
+
+        $content[] = Struct::Division([
+            Struct::Image($imageUrl, "CAPTCHA", ["class" => $this->ImageClass, "id" => "captcha-img-{$this->MainClass}"]),
+            $this->AllowRefresh ? Struct::Button(
+                Struct::Icon($this->RefreshIcon),
+                "javascript:void(0)",
+                [
+                    "class" => "btn btn-sm btn-outline-secondary captcha-refresh",
+                    "onclick" => "_('#captcha-img-{$this->MainClass}').attr('src', '{$imageUrl}?' + Date.now())",
+                    "title" => $this->RefreshLabel
+                ]
+            ) : ""
+        ], ["class" => "captcha-image-wrapper"]);
+
+        $content[] = Struct::Input($this->InputName, null, [
+            "class" => $this->InputClass . " form-control",
+            "placeholder" => $this->Placeholder,
+            "required" => $this->Required,
+            "autocomplete" => "off",
+            "autocapitalize" => "off",
+            "spellcheck" => "false"
+        ]);
+
+        $content[] = $hiddenInput;
+
+        return Struct::Division($content, ["class" => $this->Class]);
+    }
+
+    /**
+     * Get validation script for client-side
+     */
+    public function GetScript()
+    {
+        return Struct::Script("
+            _('.captcha-refresh').on('click', function() {
+                var img = _('#captcha-img-{$this->MainClass}');
+                var src = img.attr('src').split('?')[0];
+                img.attr('src', src + '?' + Date.now());
+            });
+        ");
+    }
+
+    /**
+     * Static method to validate CAPTCHA from form submission
+     * @param array $data Form data
+     * @return bool
+     */
+    public static function ValidateFromPost($data = null)
+    {
+        $data = $data ?? receive();
+        $sessionId = get($data, "captcha_session");
+        $code = get($data, "captcha_code");
+
+        if (!$sessionId || !$code) {
+            return false;
+        }
+
+        $session = table("Captcha_Session")->SelectRow("*", [
+            "Id=:id AND ExpiresAt > NOW() AND IsUsed=0"
+        ], [":id" => $sessionId]);
+
+        if (!$session) {
+            return false;
+        }
+
+        $expectedCode = $session["Code"];
+        $inputCode = strtoupper(trim($code));
+
+        if ($inputCode !== $expectedCode) {
+            return false;
+        }
+
+        // Mark as used
+        table("Captcha_Session")->Update([
+            "IsUsed" => 1,
+            "UsedAt" => date('Y-m-d H:i:s')
+        ], ["Id=:id"], [":id" => $sessionId]);
+
+        return true;
+    }
+
+    /**
+     * Clean expired sessions
+     */
+    public static function CleanExpired()
+    {
+        table("Captcha_Session")->Delete("ExpiresAt < NOW()");
+    }
+}

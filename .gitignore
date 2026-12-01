@@ -1,0 +1,38 @@
+# Dependencies
+vendor/
+composer.lock
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+log/
+
+# Temp
+temp/
+*.tmp
+
+# Cache
+cache/
+*.cache
+
+# Environment
+.env
+.env.local
+*.env
+
+# PHPUnit
+phpunit.xml
+coverage/
+
+# Build
+dist/
+build/
