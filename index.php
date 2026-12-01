@@ -1,4 +1,4 @@
-<?php /* MiMFa aseqbase CAPTCHA Plugin	http://aseqbase.ir */
+<?php /* MiMFa aseqbase	http://aseqbase.ir */
 //ini_set('display_errors', 1);
 //ini_set('display_startup_errors', 1);
 //ini_set('display_startup_errors', E_ALL);
@@ -13,7 +13,7 @@ $GLOBALS["BASE"] = "aseq";/* Change it to the parent directory if deferents */
 
 /*
     Change \_::$Sequence
-    newdirectory, newaseq;// Add new directory to the \_::$Sequence
+	newdirectory, newaseq;// Add new directory to the \_::$Sequence
     directory, newaseq;// Update directory in the \_::$Sequence
     directory, null;// Remove thw directory from the \_::$Sequence
 */
