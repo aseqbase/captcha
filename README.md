@@ -1,278 +1,170 @@
 # CAPTCHA Plugin for aseqbase
 
-Integrate an image generator CAPTCHA acceptor with the following features into each selected form on an aseqbase website:
+Image generator CAPTCHA acceptor with admin panel for aseqbase website.
 
 ## Features
 
-* **Target Forms Configuration**: Indicate target forms for CAPTCHA codes through admin panel using:
-  - CSS selectors
-  - Page address/URL patterns
-  - Entire website (global)
-* **Unicode Character Support**: Configure accepted Unicode characters for CAPTCHAs through admin panel
-* **Activation Control**: Activate or deactivate CAPTCHAs through admin panel
-* **Multiple CAPTCHA Types**: Image-based, Math-based, and Text-based CAPTCHAs
-* **Customizable Appearance**: Width, height, font size, noise level, distortion level
-* **Session Management**: Automatic CAPTCHA session handling with expiry
-* **AJAX Refresh**: Refresh CAPTCHA without page reload
-* **Admin Panel**: Full management interface for configurations and targets
+- **Image CAPTCHA**: Generate CAPTCHA images with configurable noise, distortion, and character sets
+- **Admin Panel**: Manage CAPTCHA configurations and target forms
+- **Form Integration**: Automatically inject CAPTCHA into targeted forms
+- **Session Management**: Secure CAPTCHA session handling with expiry
+- **Multiple Types**: Support for image, math, and text CAPTCHAs
+- **Unicode Support**: Customizable allowed character sets including Unicode
 
 ## Installation
 
-### Option 1: Composer Create Project
-```bash
-composer create-project aseqbase/captcha
-```
-
-### Option 2: Composer Require
 ```bash
 composer require aseqbase/captcha
-cd vendor/aseqbase/captcha
-composer dev:install
 ```
 
-### Option 3: Manual Installation
-1. Copy the `~captcha` directory to your aseqbase project
-2. Run the initialization script to create database tables
-3. Configure the plugin through the admin panel
-
-## Requirements
-
-* PHP 8.1+
-* aseqbase 1.0+
-* GD extension (for image generation)
-* MySQL/MariaDB database
+Or install via aseqbase plugin manager.
 
 ## Database Tables
 
 The plugin creates three tables:
-1. `Captcha_Config` - CAPTCHA configurations
-2. `Captcha_Target` - Target form mappings
-3. `Captcha_Session` - Active CAPTCHA sessions
+- `Captcha_Config` - CAPTCHA configurations
+- `Captcha_Target` - Form targeting rules
+- `Captcha_Session` - Generated CAPTCHA sessions
+
+## Configuration
+
+The plugin can be configured via the admin panel at `/administrator/captcha/configs` or by modifying the plugin properties in `model/plugin/Captcha.php`:
+
+```php
+// Default CAPTCHA settings
+$DefaultType = "image";           // image, math, text
+$DefaultWidth = 200;
+$DefaultHeight = 80;
+$DefaultFontSize = 30;
+$DefaultNoiseLevel = 3;           // 0-5
+$DefaultDistortionLevel = 2;      // 0-3
+$DefaultLength = 5;               // Code length
+$DefaultExpiryMinutes = 10;       // Session expiry
+$DefaultAllowedChars = null;      // JSON array, defaults to A-Z
+$CaseSensitive = false;
+$AutoValidate = true;
+```
 
 ## Admin Panel
 
-Access the CAPTCHA admin panel at `/administrator/captcha/configs`
+Access the admin panel at:
+- **Configurations**: `/administrator/captcha/configs` - Manage CAPTCHA configurations
+- **Target Forms**: `/administrator/captcha/targets` - Define which forms use CAPTCHA
+- **Test Target**: `/administrator/captcha/test-target` - Test target matching
 
-### Configurations
-Manage CAPTCHA configurations:
-- **Name**: Unique identifier
-- **Title**: Display name
-- **Description**: Configuration description
-- **Active**: Enable/disable this configuration
-- **CAPTCHA Type**: Image, Math, or Text
-- **Dimensions**: Width and height of CAPTCHA image
-- **Font Size**: Text size in the CAPTCHA
-- **Length**: Number of characters
-- **Expiry**: Minutes before CAPTCHA expires
-- **Noise Level**: Visual noise (0-5)
-- **Distortion Level**: Text distortion (0-3)
-- **Allowed Characters**: JSON array of Unicode characters
+### Target Types
 
-### Target Forms
-Define which forms use CAPTCHA:
-- **Configuration**: Which CAPTCHA config to use
-- **Target Type**: 
-  - `selector` - CSS selector (e.g., `.contact-form`, `#login-form`)
-  - `url` - URL pattern (e.g., `/contact/*`, `/login`)
-  - `global` - Entire website (all forms)
-- **Target Value**: The selector, URL pattern, or empty for global
-- **Priority**: Higher priority targets take precedence
-- **Active**: Enable/disable this target
+1. **Global** - Applies to all forms
+2. **Selector** - CSS selector to match form elements
+3. **URL** - URL pattern matching (supports fnmatch patterns)
 
 ## Usage
 
-### Automatic Integration
-The plugin automatically injects CAPTCHA into targeted forms based on admin configuration. No code changes required.
+### Basic Usage in Forms
 
-### Manual Integration
-To manually add CAPTCHA to a form:
+The plugin automatically integrates with forms based on admin configuration. For manual usage:
 
 ```php
-module("Captcha");
-$captcha = new \MiMFa\Module\Captcha("default"); // Configuration name
-$captcha->AllowedChars = range('A', 'Z'); // Custom characters
-echo $captcha->Handle();
+use MiMFa\Module\Captcha\Captcha;
+
+$captcha = new Captcha("default");
+echo $captcha->Handle();  // Renders CAPTCHA field
+```
+
+### Custom Character Sets
+
+```php
+// Numbers only
+$captcha = new Captcha("default", range(0, 9));
+
+// Unicode (Persian/Arabic + English)
+$chars = array_merge(range('A', 'Z'), range('أ', 'ي'), range('0', '9'));
+$captcha = new Captcha("default", $chars);
 ```
 
 ### Validation
-Validate CAPTCHA in form handlers:
 
 ```php
-// In your form handler
-if (!\MiMFa\Module\Captcha::ValidateFromPost()) {
-    deliverError("Invalid CAPTCHA code");
-    return;
+// From form submission
+if (Captcha::ValidateFromPost()) {
+    // Valid CAPTCHA
 }
-// Continue with form processing
+
+// Manual validation
+$captcha = new Captcha("default");
+if ($captcha->validate($inputCode, $sessionId)) {
+    // Valid CAPTCHA
+}
 ```
 
-### AJAX Validation
+### AJAX Refresh
+
 ```javascript
-// Refresh CAPTCHA
-$('#captcha-refresh').click(function() {
+// Refresh CAPTCHA image
+$('.captcha-refresh').on('click', function() {
     var img = $('#captcha-img');
     var src = img.attr('src').split('?')[0];
     img.attr('src', src + '?' + Date.now());
 });
-
-// Validate via AJAX
-$.post('/captcha/validate', {
-    captcha_session: $('#captcha_session').val(),
-    captcha_code: $('#captcha_code').val()
-}, function(response) {
-    if (response.valid) {
-        // Success
-    } else {
-        // Show error
-    }
-});
 ```
 
-## API Endpoints
+## Routes
 
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/captcha/image/{sessionId}` | GET | Get CAPTCHA image |
-| `/captcha/refresh` | POST | Generate new CAPTCHA |
-| `/captcha/validate` | POST | Validate CAPTCHA code |
-| `/captcha/test` | GET | Test page |
-| `/captcha/demo` | GET | Demo page |
+- `GET /captcha/image/{id}` - CAPTCHA image
+- `POST /captcha/refresh` - Generate new CAPTCHA
+- `POST /captcha/validate` - Validate CAPTCHA
+- `GET /captcha/test` - Test page
+- `GET /captcha/demo` - Demo page
 
-## Configuration Options
+## API
 
-### Captcha Module Properties
-```php
-$captcha = new \MiMFa\Module\Captcha($configName, $allowedChars);
-$captcha->InputName = "captcha_code";      // Input field name
-$captcha->RefreshLabel = "Refresh";         // Refresh button label
-$captcha->RefreshIcon = "rotate-right";     // Refresh icon
-$captcha->AllowRefresh = true;              // Show refresh button
-$captcha->ShowLabel = true;                 // Show label
-$captcha->Label = "CAPTCHA Code";           // Label text
-$captcha->Placeholder = "Enter code";       // Input placeholder
-$captcha->Required = true;                  // Required field
-$captcha->CaseSensitive = false;            // Case sensitive validation
-```
+### Module: MiMFa\Module\Captcha\Captcha
 
-### Image Generation Options
-```php
-$captcha->Width = 200;          // Image width
-$captcha->Height = 80;          // Image height
-$captcha->FontSize = 30;        // Font size
-$captcha->FontPath = null;      // TTF font path (optional)
-$captcha->BackgroundColor = [240, 240, 240];  // RGB background
-$captcha->TextColor = [0, 0, 0];              // RGB text color
-$captcha->NoiseLevel = 3;       // Noise level (0-5)
-$captcha->DistortionLevel = 2;  // Distortion level (0-3)
-$captcha->Length = 5;           // Code length
-$captcha->ExpiryMinutes = 10;   // Session expiry
-```
+| Method | Description |
+|--------|-------------|
+| `__construct($configName, $allowedChars)` | Create CAPTCHA instance |
+| `loadConfig()` | Load configuration from database |
+| `generateSession()` | Generate new CAPTCHA session |
+| `generateCode()` | Generate random code |
+| `getImageUrl()` | Get CAPTCHA image URL |
+| `validate($inputCode, $sessionId)` | Validate CAPTCHA code |
+| `getImage()` | Output CAPTCHA image |
+| `GetInner()` | Get HTML for form integration |
+| `GetScript()` | Get client-side JavaScript |
+| `ValidateFromPost($data)` | Static validation from POST |
+| `CleanExpired()` | Static cleanup of expired sessions |
 
-## Unicode Character Support
+### Component: MiMFa\Module\Captcha\CaptchaImage
 
-The plugin supports full Unicode character sets. Configure allowed characters in the admin panel as a JSON array:
+| Method | Description |
+|--------|-------------|
+| `HandleImage($sessionId)` | Handle image request |
+| `OutputImage($code, $config)` | Generate and output image |
+| `Validate($data)` | Validate CAPTCHA |
+| `CleanExpired()` | Clean expired sessions |
 
-```json
-["A", "B", "C", "أ", "ب", "ج", "0", "1", "2", "α", "β", "γ"]
-```
+### Plugin: MiMFa\Plugin\Captcha
 
-Or programmatically:
+| Method | Description |
+|--------|-------------|
+| `getConfig($name)` | Get configuration by name |
+| `getAllConfigs()` | Get all active configurations |
+| `getTargets($configId)` | Get targets for configuration |
+| `getConfigForForm($form)` | Find matching config for form |
+| `Validate($data)` | Static validation |
+| `cleanExpired()` | Clean expired sessions |
+| `maybeCleanExpired()` | Probabilistic cleanup |
 
-```php
-// Arabic + Latin + Numbers
-$chars = array_merge(range('أ', 'ي'), range('A', 'Z'), range('0', '9'));
+## Requirements
 
-// Chinese characters
-$chars = ['中', '文', '验', '证', '码', '测', '试'];
-
-// Emoji CAPTCHA (fun!)
-$chars = ['😀', '😃', '😄', '😁', '😆', '😅', '😂', '🤣', '😊', '😇'];
-```
-
-## Extending the Plugin
-
-### Custom CAPTCHA Types
-Create a new module extending the base Captcha class:
-
-```php
-namespace MiMFa\Module;
-
-class MathCaptcha extends Captcha
-{
-    public function generateCode()
-    {
-        $a = random_int(1, 20);
-        $b = random_int(1, 20);
-        $this->Code = "{$a} + {$b}";
-        return (string)($a + $b);
-    }
-    
-    public function getImage()
-    {
-        // Render math equation as image
-        parent::getImage();
-    }
-}
-```
-
-### Custom Validation
-Override the validate method:
-
-```php
-class CustomCaptcha extends Captcha
-{
-    public function validate($inputCode, $sessionId = null)
-    {
-        // Custom validation logic
-        return parent::validate($inputCode, $sessionId);
-    }
-}
-```
-
-## Security Considerations
-
-1. **Session Expiry**: CAPTCHAs expire after configured minutes (default 10)
-2. **One-time Use**: Each CAPTCHA can only be used once
-3. **Rate Limiting**: Consider implementing rate limiting on validation endpoint
-4. **HTTPS**: Always use HTTPS in production
-5. **Clean Expired Sessions**: Automatic cleanup runs periodically
-
-## Troubleshooting
-
-### CAPTCHA Not Showing
-1. Check GD extension is installed: `php -m | grep gd`
-2. Verify database tables created correctly
-3. Check admin panel for active configuration
-4. Verify target form matches configuration
-
-### Validation Failing
-1. Check session hasn't expired
-2. Verify case sensitivity setting
-3. Check for whitespace in input
-4. Ensure CAPTCHA session ID is being passed
-
-### Image Not Generating
-1. Check PHP error logs
-2. Verify write permissions on temp directory
-3. Check memory limit for large images
+- PHP >= 8.1
+- GD extension
+- aseqbase >= 1.0
 
 ## License
 
-MIT License - see LICENSE file for details.
+MIT License
 
-## Support
+## Author
 
-- Documentation: https://github.com/aseqbase/captcha/wiki
-- Issues: https://github.com/aseqbase/captcha/issues
-- Website: https://aseqbase.ir
-
-## Changelog
-
-### 1.0.0
-- Initial release
-- Image-based CAPTCHA with GD
-- Admin panel for configurations and targets
-- CSS selector, URL pattern, and global targeting
-- Unicode character support
-- AJAX refresh and validation
-- Automatic form integration
+Mohammad Fathi - https://aseqbase.ir

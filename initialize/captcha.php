@@ -2,12 +2,21 @@
 use MiMFa\Library\DataBase;
 use MiMFa\Library\Struct;
 
+/**
+ * CAPTCHA Plugin Initialization
+ * Sets up database tables, default configuration, admin menus, and routes
+ */
+
+// Load the Captcha plugin
+plugin("Captcha");
+\_::$Joint->Captcha = new MiMFa\Plugin\Captcha();
+
 // Initialize CAPTCHA database tables
 try {
     $db = \_::$Back->DataBase;
 
     // CAPTCHA Configurations table
-    $db->Query("
+    $db->Execute("
         CREATE TABLE IF NOT EXISTS Captcha_Config (
             Id INT AUTO_INCREMENT PRIMARY KEY,
             Name VARCHAR(255) NOT NULL,
@@ -23,6 +32,10 @@ try {
             DistortionLevel INT DEFAULT 2 COMMENT '0-3',
             Length INT DEFAULT 5,
             ExpiryMinutes INT DEFAULT 10,
+            BackgroundColor TEXT COMMENT 'JSON array of RGB values',
+            TextColor TEXT COMMENT 'JSON array of RGB values',
+            FontPath VARCHAR(500),
+            CaseSensitive TINYINT(1) DEFAULT 0,
             CreateTime DATETIME DEFAULT CURRENT_TIMESTAMP,
             UpdateTime DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             Status TINYINT DEFAULT 1,
@@ -31,7 +44,7 @@ try {
     ");
 
     // CAPTCHA Target Forms table
-    $db->Query("
+    $db->Execute("
         CREATE TABLE IF NOT EXISTS Captcha_Target (
             Id INT AUTO_INCREMENT PRIMARY KEY,
             ConfigId INT NOT NULL,
@@ -49,7 +62,7 @@ try {
     ");
 
     // CAPTCHA Sessions table (for storing generated CAPTCHAs)
-    $db->Query("
+    $db->Execute("
         CREATE TABLE IF NOT EXISTS Captcha_Session (
             Id VARCHAR(64) PRIMARY KEY,
             ConfigId INT NOT NULL,
@@ -62,7 +75,8 @@ try {
             UsedAt DATETIME NULL,
             FOREIGN KEY (ConfigId) REFERENCES Captcha_Config(Id) ON DELETE CASCADE,
             INDEX idx_expires (ExpiresAt),
-            INDEX idx_ip_code (IpAddress, Code)
+            INDEX idx_ip_code (IpAddress, Code),
+            INDEX idx_config (ConfigId)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     ");
 
@@ -83,11 +97,15 @@ try {
             "DistortionLevel" => 2,
             "Length" => 5,
             "ExpiryMinutes" => 10,
+            "BackgroundColor" => json_encode([240, 240, 240]),
+            "TextColor" => json_encode([0, 0, 0]),
+            "FontPath" => null,
+            "CaseSensitive" => 0,
             "Status" => 1
         ]);
 
         // Add default global target
-        $configId = $db->LastInsertId();
+        $configId = $db->Table("Captcha_Config")->Last("Id");
         $db->Table("Captcha_Target")->Insert([
             "ConfigId" => $configId,
             "TargetType" => "global",
@@ -106,11 +124,11 @@ try {
 if (isset(\_::$Front->AdminMenus["Administrator-Content"]["Items"])) {
     $menus = [
         "Administrator-Captcha" => [
-            "Name" => "CAPTCHA",
+            "Name" => \_::$Joint->Captcha->AdminTitle,
             "Access" => \_::$User->AdminAccess,
             "Path" => "/administrator/captcha/configs",
-            "Description" => "Manage CAPTCHA configurations and targets",
-            "Image" => "shield-check",
+            "Description" => \_::$Joint->Captcha->AdminDescription,
+            "Image" => \_::$Joint->Captcha->AdminImage,
             "Items" => [
                 ["Name" => "CONFIGURATIONS", "Path" => "/administrator/captcha/configs", "Description" => "Manage CAPTCHA configurations", "Image" => "cog"],
                 ["Name" => "TARGET FORMS", "Path" => "/administrator/captcha/targets", "Description" => "Manage which forms use CAPTCHA", "Image" => "target"],
@@ -121,6 +139,19 @@ if (isset(\_::$Front->AdminMenus["Administrator-Content"]["Items"])) {
 }
 
 // Register CAPTCHA routes
-run("route/administrator/captcha");
-run("route/captcha");
-run("route/integration");
+run("route/captcha/administrator/configs");
+run("route/captcha/administrator/targets");
+run("route/captcha/administrator/test-target");
+run("route/captcha/captcha");
+run("route/captcha/integration");
+
+// Periodic cleanup of expired CAPTCHA sessions
+register_shutdown_function(function() {
+    if (isset(\_::$Joint->Captcha)) {
+        \_::$Joint->Captcha->maybeCleanExpired();
+    }
+});
+
+// Note: We don't reset the router or add catch-all routes here
+// to avoid interfering with other plugins and the main application routing.
+// The captcha routes are registered explicitly above via run().

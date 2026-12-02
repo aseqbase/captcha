@@ -1,0 +1,10 @@
+{
+    "Image":"captcha",
+    "Name":"CAPTCHA",
+    "Description":"CAPTCHA Plugin for aseqbase - Image generator CAPTCHA acceptor with admin panel",
+    "Access": 900000000,
+    "Reference": "aseqbase/captcha",
+    "PreInstalls": [],
+    "PostInstalls": [],
+    "MetaData":[]
+}

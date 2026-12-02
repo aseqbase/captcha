@@ -115,7 +115,7 @@ $routeHandler = function ($data) use ($configId, $config) {
 
 (new Router())->if(\_::$User->HasAccess(\_::$User->AdminAccess))
     ->Get(function () use ($routeHandler, $config) {
-        $title = $config ? "'{$config["Title"]}' 'Target Forms'" : "'CAPTCHA' 'Target Forms'";
+        $title = $config ? "'{$config["Title"]}' 'Target Forms'" : "'" . \_::$Joint->Captcha->AdminTitle . "' 'Target Forms'";
         $desc = $config ? "Manage which forms use the '{$config["Title"]}' CAPTCHA" : "Manage CAPTCHA target forms across all configurations";
 
         (\_::$Front->AdminView)($routeHandler, [

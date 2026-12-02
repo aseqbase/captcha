@@ -23,20 +23,20 @@
     },
     "autoload": {
         "psr-4": {
-            "MiMFa\\Module\\": "model/module/",
-            "MiMFa\\Component\\": "model/component/"
+            "MiMFa\\Module\\Captcha\\": "model/captcha/",
+            "MiMFa\\Plugin\\": "model/plugin/"
         }
     },
     "extra": {
         "aseqbase": {
             "plugin": "captcha",
-            "initialize": "initialize.php",
+            "initialize": "initialize/captcha.php",
             "routes": [
-                "route/captcha.php",
-                "route/administrator/captcha/configs.php",
-                "route/administrator/captcha/targets.php",
-                "route/administrator/captcha/test-target.php",
-                "route/integration.php"
+                "route/captcha/captcha.php",
+                "route/captcha/integration.php",
+                "route/captcha/administrator/configs.php",
+                "route/captcha/administrator/targets.php",
+                "route/captcha/administrator/test-target.php"
             ]
         }
     },

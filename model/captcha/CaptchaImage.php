@@ -1,8 +1,7 @@
 <?php
-namespace MiMFa\Component;
+namespace MiMFa\Module\Captcha;
 
-use MiMFa\Library\Convert;
-use MiMFa\Library\Storage;
+use MiMFa\Module\Captcha\Captcha;
 
 /**
  * CAPTCHA Image Generator Component
@@ -20,7 +19,7 @@ class CaptchaImage
      */
     public static function HandleImage($sessionId = null)
     {
-        $sessionId = $sessionId ?? receiveGet("id");
+        $sessionId = $sessionId ?? get(receiveGet(), "id");
         if (!$sessionId) {
             responseStatus(400);
             return;
@@ -41,7 +40,7 @@ class CaptchaImage
             return;
         }
 
-        // Generate and output image
+        // Generate and output image using the Captcha module logic
         self::OutputImage($session["Code"], $config);
     }
 
@@ -57,8 +56,10 @@ class CaptchaImage
         $fontSize = $config["FontSize"] ?? 30;
         $noiseLevel = $config["NoiseLevel"] ?? 3;
         $distortionLevel = $config["DistortionLevel"] ?? 2;
-        $bgColor = [240, 240, 240];
-        $textColor = [0, 0, 0];
+        $bgColor = json_decode($config["BackgroundColor"] ?? "[]", true) ?: [240, 240, 240];
+        $textColor = json_decode($config["TextColor"] ?? "[]", true) ?: [0, 0, 0];
+        $fontPath = $config["FontPath"] ?? null;
+        $caseSensitive = (bool)($config["CaseSensitive"] ?? false);
 
         $image = imagecreatetruecolor($width, $height);
 
@@ -89,8 +90,7 @@ class CaptchaImage
             $charY = $y + random_int(-5, 5);
 
             // Try to use a TTF font if available
-            $fontPath = __DIR__ . "/../../../aseq/asset/fonts/DejaVuSans.ttf";
-            if (file_exists($fontPath)) {
+            if ($fontPath && file_exists($fontPath)) {
                 imagettftext($image, $fontSize, $angle, $charX, $charY, $text, $fontPath, $char);
             } else {
                 imagestring($image, 5, $charX, $charY - $fontSize/2, $char, $text);
@@ -160,36 +160,8 @@ class CaptchaImage
      */
     public static function Validate($data = null)
     {
-        $data = $data ?? receive();
-        $sessionId = get($data, "captcha_session");
-        $code = get($data, "captcha_code");
-
-        if (!$sessionId || !$code) {
-            return false;
-        }
-
-        $session = table("Captcha_Session")->SelectRow("*", [
-            "Id=:id AND ExpiresAt > NOW() AND IsUsed=0"
-        ], [":id" => $sessionId]);
-
-        if (!$session) {
-            return false;
-        }
-
-        $expectedCode = $session["Code"];
-        $inputCode = strtoupper(trim($code));
-
-        if ($inputCode !== $expectedCode) {
-            return false;
-        }
-
-        // Mark as used
-        table("Captcha_Session")->Update([
-            "IsUsed" => 1,
-            "UsedAt" => date('Y-m-d H:i:s')
-        ], ["Id=:id"], [":id" => $sessionId]);
-
-        return true;
+        // Delegate to the main Captcha module to avoid duplication
+        return Captcha::ValidateFromPost($data);
     }
 
     /**
@@ -197,25 +169,6 @@ class CaptchaImage
      */
     public static function CleanExpired()
     {
-        table("Captcha_Session")->Delete("ExpiresAt < NOW()");
+        Captcha::CleanExpired();
     }
-}
-
-// Register routes for CAPTCHA image
-if (isset(\_::$Router)) {
-    \_::$Router->On("captcha/image/{id}")->Get(function() {
-        \MiMFa\Component\CaptchaImage::HandleImage(\_::$Address->UrlResource);
-    });
-
-    \_::$Router->On("captcha/refresh")->Post(function() {
-        $sessionId = popReceived("captcha_session", null, "POST");
-        if ($sessionId) {
-            // Invalidate old session
-            table("Captcha_Session")->Update(["IsUsed" => 1], ["Id=:id"], [":id" => $sessionId]);
-        }
-        // Generate new CAPTCHA
-        module("Captcha");
-        $captcha = new \MiMFa\Module\Captcha();
-        deliverJson(["session" => $captcha->SessionId, "image" => $captcha->getImageUrl()]);
-    });
 }

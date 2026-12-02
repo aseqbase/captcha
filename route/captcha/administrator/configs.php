@@ -42,30 +42,69 @@ $routeHandler = function ($data) {
         "CaptchaType" => function ($t, $v) {
             $std = new stdClass();
             $std->Type = "Select";
-            $std->Value = $v ?? "image";
+            $std->Value = $v ?? \_::$Joint->Captcha->DefaultType;
             $std->Options = ["image" => "Image CAPTCHA", "math" => "Math CAPTCHA", "text" => "Text CAPTCHA"];
             return $std;
         },
-        "Width" => "number",
-        "Height" => "number",
-        "FontSize" => "number",
-        "Length" => "number",
-        "ExpiryMinutes" => "number",
+        "Width" => function ($t, $v) {
+            $std = new stdClass();
+            $std->Type = "number";
+            $std->Value = $v ?? \_::$Joint->Captcha->DefaultWidth;
+            $std->Attributes = ["min" => 100, "max" => 500];
+            return $std;
+        },
+        "Height" => function ($t, $v) {
+            $std = new stdClass();
+            $std->Type = "number";
+            $std->Value = $v ?? \_::$Joint->Captcha->DefaultHeight;
+            $std->Attributes = ["min" => 50, "max" => 200];
+            return $std;
+        },
+        "FontSize" => function ($t, $v) {
+            $std = new stdClass();
+            $std->Type = "number";
+            $std->Value = $v ?? \_::$Joint->Captcha->DefaultFontSize;
+            $std->Attributes = ["min" => 12, "max" => 60];
+            return $std;
+        },
+        "Length" => function ($t, $v) {
+            $std = new stdClass();
+            $std->Type = "number";
+            $std->Value = $v ?? \_::$Joint->Captcha->DefaultLength;
+            $std->Attributes = ["min" => 3, "max" => 10];
+            return $std;
+        },
+        "ExpiryMinutes" => function ($t, $v) {
+            $std = new stdClass();
+            $std->Type = "number";
+            $std->Value = $v ?? \_::$Joint->Captcha->DefaultExpiryMinutes;
+            $std->Attributes = ["min" => 1, "max" => 60];
+            return $std;
+        },
         "NoiseLevel" => function ($t, $v) {
             $std = new stdClass();
             $std->Type = "Select";
-            $std->Value = $v ?? 3;
+            $std->Value = $v ?? \_::$Joint->Captcha->DefaultNoiseLevel;
             $std->Options = [0 => "None", 1 => "Low", 2 => "Medium-Low", 3 => "Medium", 4 => "High", 5 => "Very High"];
             return $std;
         },
         "DistortionLevel" => function ($t, $v) {
             $std = new stdClass();
             $std->Type = "Select";
-            $std->Value = $v ?? 2;
+            $std->Value = $v ?? \_::$Joint->Captcha->DefaultDistortionLevel;
             $std->Options = [0 => "None", 1 => "Low", 2 => "Medium", 3 => "High"];
             return $std;
         },
         "AllowedChars" => "json",
+        "BackgroundColor" => "json",
+        "TextColor" => "json",
+        "FontPath" => "text",
+        "CaseSensitive" => function ($t, $v) {
+            $std = new stdClass();
+            $std->Type = "Switch";
+            $std->Value = isEmpty($v) ? 0 : $v;
+            return $std;
+        },
         "Status" => function ($t, $v) {
             $std = new stdClass();
             $std->Type = "Select";
@@ -97,9 +136,9 @@ $routeHandler = function ($data) {
 (new Router())->if(\_::$User->HasAccess(\_::$User->AdminAccess))
     ->Get(function () use ($routeHandler) {
         (\_::$Front->AdminView)($routeHandler, [
-            "Image" => "shield-check",
-            "Title" => "'CAPTCHA' 'Configurations'",
-            "Description" => "Manage CAPTCHA configurations for your forms"
+            "Image" => \_::$Joint->Captcha->AdminImage,
+            "Title" => "'" . \_::$Joint->Captcha->AdminTitle . "' 'Configurations'",
+            "Description" => \_::$Joint->Captcha->AdminDescription
         ]);
     })
     ->Default(fn() => response($routeHandler($data)))

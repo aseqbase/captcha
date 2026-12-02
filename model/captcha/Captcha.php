@@ -1,9 +1,8 @@
 <?php
-namespace MiMFa\Module;
+namespace MiMFa\Module\Captcha;
 
 use MiMFa\Library\Struct;
-use MiMFa\Library\Convert;
-use MiMFa\Library\Storage;
+use MiMFa\Module\Module;
 use Override;
 
 /**
@@ -82,6 +81,11 @@ class Captcha extends Module
             if (empty($this->AllowedChars)) {
                 $this->AllowedChars = range('A', 'Z');
             }
+            // Load colors if stored
+            $this->BackgroundColor = json_decode($config["BackgroundColor"] ?? "[]", true) ?: $this->BackgroundColor;
+            $this->TextColor = json_decode($config["TextColor"] ?? "[]", true) ?: $this->TextColor;
+            $this->FontPath = $config["FontPath"] ?? $this->FontPath;
+            $this->CaseSensitive = (bool)($config["CaseSensitive"] ?? $this->CaseSensitive);
         }
     }
 
@@ -143,7 +147,7 @@ class Captcha extends Module
      */
     public function validate($inputCode, $sessionId = null)
     {
-        $sessionId = $sessionId ?? $this->SessionId ?? popReceived("captcha_session", null, "POST");
+        $sessionId = $sessionId ?? $this->SessionId ?? get(popReceived("captcha_session", "POST"), "captcha_session");
         if (!$sessionId) {
             return false;
         }
@@ -223,6 +227,9 @@ class Captcha extends Module
         }
 
         header('Content-Type: image/png');
+        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+        header('Pragma: no-cache');
+        header('Expires: 0');
         imagepng($image);
         imagedestroy($image);
     }
@@ -282,6 +289,7 @@ class Captcha extends Module
 
         $hiddenInput = Struct::HiddenInput("captcha_session", $this->SessionId);
         $imageUrl = $this->getImageUrl();
+        $mainClass = $this->MainClass ?? "captcha-" . substr($this->SessionId, 0, 8);
 
         $content = [];
 
@@ -290,13 +298,13 @@ class Captcha extends Module
         }
 
         $content[] = Struct::Division([
-            Struct::Image($imageUrl, "CAPTCHA", ["class" => $this->ImageClass, "id" => "captcha-img-{$this->MainClass}"]),
+            Struct::Image($imageUrl, "CAPTCHA", ["class" => $this->ImageClass, "id" => "captcha-img-{$mainClass}"]),
             $this->AllowRefresh ? Struct::Button(
                 Struct::Icon($this->RefreshIcon),
                 "javascript:void(0)",
                 [
                     "class" => "btn btn-sm btn-outline-secondary captcha-refresh",
-                    "onclick" => "_('#captcha-img-{$this->MainClass}').attr('src', '{$imageUrl}?' + Date.now())",
+                    "onclick" => "_('#captcha-img-{$mainClass}').attr('src', '{$imageUrl}?' + Date.now())",
                     "title" => $this->RefreshLabel
                 ]
             ) : ""
@@ -321,9 +329,10 @@ class Captcha extends Module
      */
     public function GetScript()
     {
+        $mainClass = $this->MainClass ?? "captcha-" . substr($this->SessionId, 0, 8);
         return Struct::Script("
             _('.captcha-refresh').on('click', function() {
-                var img = _('#captcha-img-{$this->MainClass}');
+                var img = _('#captcha-img-{$mainClass}');
                 var src = img.attr('src').split('?')[0];
                 img.attr('src', src + '?' + Date.now());
             });
