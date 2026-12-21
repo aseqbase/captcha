@@ -79,18 +79,22 @@ class CaptchaImage
 
         // Draw text
         $text = imagecolorallocate($image, ...$textColor);
-        $charWidth = $width / max(1, strlen($code));
+        $characters = preg_split('//u', $code, -1, PREG_SPLIT_NO_EMPTY);
+        if ($characters === false) {
+            $characters = str_split($code);
+        }
+        $charWidth = $width / max(1, count($characters));
         $x = 10;
         $y = $height / 2 + $fontSize / 3;
 
-        for ($i = 0; $i < strlen($code); $i++) {
-            $char = $code[$i];
+        for ($i = 0; $i < count($characters); $i++) {
+            $char = $characters[$i];
             $angle = random_int(-15, 15);
             $charX = $x + $i * $charWidth + random_int(-3, 3);
             $charY = $y + random_int(-5, 5);
 
             // Try to use a TTF font if available
-            if ($fontPath && file_exists($fontPath)) {
+            if ($fontPath && file_exists($fontPath) && function_exists("imagettftext")) {
                 imagettftext($image, $fontSize, $angle, $charX, $charY, $text, $fontPath, $char);
             } else {
                 imagestring($image, 5, $charX, $charY - $fontSize/2, $char, $text);
