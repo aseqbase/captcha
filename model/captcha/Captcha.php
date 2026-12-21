@@ -67,7 +67,7 @@ class Captcha extends Module
      */
     public function loadConfig()
     {
-        $config = table("Captcha_Config")->SelectRow("*", ["Name=:name AND Status=1"], [":name" => $this->ConfigName]);
+        $config = table("Captcha_Config")->SelectRow("*", ["Name=:name AND IsActive=1 AND Status=1"], [":name" => $this->ConfigName]);
         if ($config) {
             $this->ConfigId = $config["Id"];
             $this->Width = $config["Width"] ?? $this->Width;
@@ -163,10 +163,11 @@ class Captcha extends Module
         $expectedCode = $session["Code"];
         $caseSensitive = $this->CaseSensitive;
         if (!empty($session["ConfigId"])) {
-            $config = table("Captcha_Config")->SelectRow("CaseSensitive", ["Id=:id"], [":id" => $session["ConfigId"]]);
-            if ($config) {
-                $caseSensitive = (bool)($config["CaseSensitive"] ?? false);
+            $config = table("Captcha_Config")->SelectRow("CaseSensitive", ["Id=:id AND IsActive=1 AND Status=1"], [":id" => $session["ConfigId"]]);
+            if (!$config) {
+                return false;
             }
+            $caseSensitive = (bool)($config["CaseSensitive"] ?? false);
         }
         $inputCode = self::NormalizeCode($inputCode, $caseSensitive);
 
@@ -374,7 +375,10 @@ class Captcha extends Module
         }
 
         $expectedCode = $session["Code"];
-        $config = table("Captcha_Config")->SelectRow("CaseSensitive", ["Id=:id"], [":id" => $session["ConfigId"]]);
+        $config = table("Captcha_Config")->SelectRow("CaseSensitive", ["Id=:id AND IsActive=1 AND Status=1"], [":id" => $session["ConfigId"]]);
+        if (!$config) {
+            return false;
+        }
         $caseSensitive = (bool)($config["CaseSensitive"] ?? false);
         $inputCode = self::NormalizeCode($code, $caseSensitive);
 
