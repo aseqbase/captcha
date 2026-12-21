@@ -21,6 +21,7 @@ class Captcha extends Module
     public $SessionId = null;
     public $Code = null;
     public $InputName = "captcha_code";
+    public $SessionName = "captcha_session";
     public $RefreshLabel = "Refresh";
     public $RefreshIcon = "rotate-right";
     public $Class = "captcha-container";
@@ -147,7 +148,7 @@ class Captcha extends Module
      */
     public function validate($inputCode, $sessionId = null)
     {
-        $sessionId = $sessionId ?? $this->SessionId ?? get(popReceived("captcha_session", "POST"), "captcha_session");
+        $sessionId = $sessionId ?? get(popReceived($this->SessionName, "POST"), $this->SessionName) ?? $this->SessionId;
         if (!is_string($sessionId) || !is_string($inputCode) || $sessionId === "") {
             return false;
         }
@@ -299,7 +300,7 @@ class Captcha extends Module
             $this->generateSession();
         }
 
-        $hiddenInput = Struct::HiddenInput("captcha_session", $this->SessionId);
+        $hiddenInput = Struct::HiddenInput($this->SessionName, $this->SessionId);
         $imageUrl = $this->getImageUrl();
         $mainClass = $this->MainClass ?? "captcha-" . substr($this->SessionId, 0, 8);
 
@@ -356,11 +357,11 @@ class Captcha extends Module
      * @param array $data Form data
      * @return bool
      */
-    public static function ValidateFromPost($data = null)
+    public static function ValidateFromPost($data = null, $inputName = "captcha_code", $sessionName = "captcha_session")
     {
         $data = $data ?? receive();
-        $sessionId = get($data, "captcha_session");
-        $code = get($data, "captcha_code");
+        $sessionId = get($data, $sessionName);
+        $code = get($data, $inputName);
 
         if (!is_string($sessionId) || !is_string($code) || $sessionId === "" || trim($code) === "") {
             return false;
