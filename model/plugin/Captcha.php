@@ -230,7 +230,7 @@ class Captcha // extends \MiMFa\Library\PluginBase
     public function getConfig($name = null)
     {
         $name = $name ?? $this->DefaultConfigName;
-        return table("Captcha_Config")->SelectRow("*", ["Name=:name AND Status=1"], [":name" => $name]);
+        return table("Captcha_Config")->SelectRow("*", ["Name=:name AND IsActive=1 AND Status=1"], [":name" => $name]);
     }
 
     /**
