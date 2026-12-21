@@ -161,7 +161,14 @@ class Captcha extends Module
         }
 
         $expectedCode = $session["Code"];
-        $inputCode = $this->CaseSensitive ? $inputCode : strtoupper(trim($inputCode));
+        $caseSensitive = $this->CaseSensitive;
+        if (!empty($session["ConfigId"])) {
+            $config = table("Captcha_Config")->SelectRow("CaseSensitive", ["Id=:id"], [":id" => $session["ConfigId"]]);
+            if ($config) {
+                $caseSensitive = (bool)($config["CaseSensitive"] ?? false);
+            }
+        }
+        $inputCode = $caseSensitive ? trim($inputCode) : strtoupper(trim($inputCode));
 
         if ($inputCode !== $expectedCode) {
             return false;
@@ -208,13 +215,17 @@ class Captcha extends Module
         $x = 10;
         $y = $this->Height / 2 + $fontSize / 3;
 
-        for ($i = 0; $i < strlen($this->Code); $i++) {
-            $char = $this->Code[$i];
+        $characters = preg_split('//u', $this->Code, -1, PREG_SPLIT_NO_EMPTY);
+        if ($characters === false) {
+            $characters = str_split($this->Code);
+        }
+        for ($i = 0; $i < count($characters); $i++) {
+            $char = $characters[$i];
             $angle = random_int(-15, 15);
             $charX = $x + $i * $charWidth + random_int(-3, 3);
             $charY = $y + random_int(-5, 5);
 
-            if ($this->FontPath && file_exists($this->FontPath)) {
+            if ($this->FontPath && file_exists($this->FontPath) && function_exists("imagettftext")) {
                 imagettftext($image, $fontSize, $angle, $charX, $charY, $textColor, $this->FontPath, $char);
             } else {
                 imagestring($image, 5, $charX, $charY - $fontSize/2, $char, $textColor);
@@ -363,7 +374,9 @@ class Captcha extends Module
         }
 
         $expectedCode = $session["Code"];
-        $inputCode = strtoupper(trim($code));
+        $config = table("Captcha_Config")->SelectRow("CaseSensitive", ["Id=:id"], [":id" => $session["ConfigId"]]);
+        $caseSensitive = (bool)($config["CaseSensitive"] ?? false);
+        $inputCode = $caseSensitive ? trim($code) : strtoupper(trim($code));
 
         if ($inputCode !== $expectedCode) {
             return false;
