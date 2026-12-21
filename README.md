@@ -73,6 +73,8 @@ echo $captcha->Handle();  // Renders CAPTCHA field
 
 ### Custom Character Sets
 
+For non-ASCII characters (such as Persian or Arabic), set `FontPath` to a TTF font containing the required glyphs and use a GD build with FreeType support. The built-in GD bitmap-font fallback is ASCII-only.
+
 ```php
 // Numbers only
 $captcha = new Captcha("default", range(0, 9));
