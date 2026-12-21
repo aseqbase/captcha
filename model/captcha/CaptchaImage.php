@@ -34,7 +34,7 @@ class CaptchaImage
             return;
         }
 
-        $config = table("Captcha_Config")->SelectRow("*", ["Id=:id"], [":id" => $session["ConfigId"]]);
+        $config = table("Captcha_Config")->SelectRow("*", ["Id=:id AND IsActive=1 AND Status=1"], [":id" => $session["ConfigId"]]);
         if (!$config) {
             responseStatus(404);
             return;
