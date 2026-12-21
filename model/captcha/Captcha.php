@@ -104,7 +104,7 @@ class Captcha extends Module
         table("Captcha_Session")->Insert([
             "Id" => $this->SessionId,
             "ConfigId" => $this->ConfigId,
-            "Code" => $this->CaseSensitive ? $this->Code : strtoupper($this->Code),
+            "Code" => self::NormalizeCode($this->Code, $this->CaseSensitive),
             "IpAddress" => $ip,
             "UserAgent" => $ua,
             "ExpiresAt" => $expiresAt
@@ -148,7 +148,7 @@ class Captcha extends Module
     public function validate($inputCode, $sessionId = null)
     {
         $sessionId = $sessionId ?? $this->SessionId ?? get(popReceived("captcha_session", "POST"), "captcha_session");
-        if (!$sessionId) {
+        if (!is_string($sessionId) || !is_string($inputCode) || $sessionId === "") {
             return false;
         }
 
@@ -168,7 +168,7 @@ class Captcha extends Module
                 $caseSensitive = (bool)($config["CaseSensitive"] ?? false);
             }
         }
-        $inputCode = $caseSensitive ? trim($inputCode) : strtoupper(trim($inputCode));
+        $inputCode = self::NormalizeCode($inputCode, $caseSensitive);
 
         if ($inputCode !== $expectedCode) {
             return false;
@@ -361,7 +361,7 @@ class Captcha extends Module
         $sessionId = get($data, "captcha_session");
         $code = get($data, "captcha_code");
 
-        if (!$sessionId || !$code) {
+        if (!is_string($sessionId) || !is_string($code) || $sessionId === "" || trim($code) === "") {
             return false;
         }
 
@@ -376,7 +376,7 @@ class Captcha extends Module
         $expectedCode = $session["Code"];
         $config = table("Captcha_Config")->SelectRow("CaseSensitive", ["Id=:id"], [":id" => $session["ConfigId"]]);
         $caseSensitive = (bool)($config["CaseSensitive"] ?? false);
-        $inputCode = $caseSensitive ? trim($code) : strtoupper(trim($code));
+        $inputCode = self::NormalizeCode($code, $caseSensitive);
 
         if ($inputCode !== $expectedCode) {
             return false;
@@ -389,6 +389,18 @@ class Captcha extends Module
         ], ["Id=:id"], [":id" => $sessionId]);
 
         return true;
+    }
+
+    /**
+     * Normalize CAPTCHA input consistently with the session's case-sensitivity setting.
+     */
+    private static function NormalizeCode($code, $caseSensitive)
+    {
+        $code = trim($code);
+        if ($caseSensitive) {
+            return $code;
+        }
+        return function_exists("mb_strtoupper") ? mb_strtoupper($code, "UTF-8") : strtoupper($code);
     }
 
     /**
