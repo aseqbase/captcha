@@ -48,6 +48,7 @@ class Captcha extends Module
     public $Length = 5;
     public $AllowedChars = [];
     public $ExpiryMinutes = 10;
+    private $HasCustomAllowedChars = false;
 
     /**
      * Create the CAPTCHA module
@@ -58,6 +59,7 @@ class Captcha extends Module
     {
         parent::__construct();
         $this->ConfigName = $configName ?? $this->ConfigName;
+        $this->HasCustomAllowedChars = is_array($allowedChars) && count($allowedChars) > 0;
         $this->AllowedChars = $allowedChars ?? $this->AllowedChars;
         $this->loadConfig();
         $this->generateSession();
@@ -78,7 +80,10 @@ class Captcha extends Module
             $this->DistortionLevel = $config["DistortionLevel"] ?? $this->DistortionLevel;
             $this->Length = $config["Length"] ?? $this->Length;
             $this->ExpiryMinutes = $config["ExpiryMinutes"] ?? $this->ExpiryMinutes;
-            $this->AllowedChars = json_decode($config["AllowedChars"] ?? "[]", true) ?: $this->AllowedChars;
+            $configuredChars = json_decode($config["AllowedChars"] ?? "[]", true);
+            if (!$this->HasCustomAllowedChars && is_array($configuredChars) && !empty($configuredChars)) {
+                $this->AllowedChars = $configuredChars;
+            }
             if (empty($this->AllowedChars)) {
                 $this->AllowedChars = range('A', 'Z');
             }
@@ -119,14 +124,18 @@ class Captcha extends Module
      */
     public function generateCode()
     {
-        $chars = $this->AllowedChars;
+        $chars = is_array($this->AllowedChars) ? $this->AllowedChars : [];
+        $chars = array_values(array_filter(array_map('strval', $chars), static fn($char) => $char !== ''));
         if (empty($chars)) {
             $chars = array_merge(range('A', 'Z'), range('0', '9'));
         }
 
+        // Bound configuration values so malformed database settings cannot create
+        // unbounded work or unexpectedly large CAPTCHA values.
+        $length = max(1, min(32, (int)$this->Length));
         $code = '';
         $maxIndex = count($chars) - 1;
-        for ($i = 0; $i < $this->Length; $i++) {
+        for ($i = 0; $i < $length; $i++) {
             $code .= $chars[random_int(0, $maxIndex)];
         }
         return $code;
@@ -317,7 +326,6 @@ class Captcha extends Module
                 "javascript:void(0)",
                 [
                     "class" => "btn btn-sm btn-outline-secondary captcha-refresh",
-                    "onclick" => "_('#captcha-img-{$mainClass}').attr('src', '{$imageUrl}?' + Date.now())",
                     "title" => $this->RefreshLabel
                 ]
             ) : ""
@@ -334,7 +342,7 @@ class Captcha extends Module
 
         $content[] = $hiddenInput;
 
-        return Struct::Division($content, ["class" => $this->Class]);
+        return Struct::Division($content, ["class" => $this->Class, "id" => $mainClass]);
     }
 
     /**
@@ -342,12 +350,39 @@ class Captcha extends Module
      */
     public function GetScript()
     {
-        $mainClass = $this->MainClass ?? "captcha-" . substr($this->SessionId, 0, 8);
+        $sessionName = json_encode($this->SessionName);
         return Struct::Script("
-            _('.captcha-refresh').on('click', function() {
-                var img = _('#captcha-img-{$mainClass}');
-                var src = img.attr('src').split('?')[0];
-                img.attr('src', src + '?' + Date.now());
+            document.addEventListener('click', async function(event) {
+                const button = event.target.closest('.captcha-refresh');
+                if (!button) return;
+
+                const container = button.closest('.captcha-container');
+                if (!container) return;
+
+                const image = container.querySelector('img.captcha-image');
+                const sessionInput = container.querySelector('input[name=' + {$sessionName} + ']');
+                if (!image || !sessionInput) return;
+
+                button.disabled = true;
+                try {
+                    const body = new URLSearchParams();
+                    body.set({$sessionName}, sessionInput.value);
+                    const response = await fetch('/captcha/refresh', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'},
+                        body: body.toString()
+                    });
+                    const result = await response.json();
+                    if (!response.ok || !result.session || !result.image) {
+                        throw new Error('Unable to refresh CAPTCHA');
+                    }
+                    sessionInput.value = result.session;
+                    image.src = result.image + (result.image.includes('?') ? '&' : '?') + Date.now();
+                } catch (error) {
+                    console.error(error);
+                } finally {
+                    button.disabled = false;
+                }
             });
         ");
     }
