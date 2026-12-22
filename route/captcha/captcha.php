@@ -17,14 +17,33 @@ use MiMFa\Module\Captcha\Captcha;
 
 // CAPTCHA Refresh endpoint (AJAX)
 \_::$Router->On("captcha/refresh")->Post(function() {
-    $sessionId = get(popReceived("captcha_session", "POST"), "captcha_session");
-    if ($sessionId) {
-        // Invalidate old session
-        table("Captcha_Session")->Update(["IsUsed" => 1], ["Id=:id"], [":id" => $sessionId]);
-    }
-    // Generate new CAPTCHA
     module("Captcha");
-    $captcha = new Captcha(\_::$Joint->Captcha->DefaultConfigName);
+    $sessionName = \_::$Joint->Captcha->SessionName ?? "captcha_session";
+    $data = receive();
+    $sessionId = get($data, $sessionName);
+    $configName = \_::$Joint->Captcha->DefaultConfigName ?? "default";
+
+    if (is_string($sessionId) && $sessionId !== "") {
+        // Preserve the configuration used by the current challenge.
+        $session = table("Captcha_Session")->SelectRow("ConfigId", [
+            "Id=:id AND IsUsed=0 AND ExpiresAt > NOW()"
+        ], [":id" => $sessionId]);
+
+        if ($session && !empty($session["ConfigId"])) {
+            $config = table("Captcha_Config")->SelectRow("Name", [
+                "Id=:id AND IsActive=1 AND Status=1"
+            ], [":id" => $session["ConfigId"]]);
+            if (!empty($config["Name"])) {
+                $configName = $config["Name"];
+            }
+        }
+
+        // Invalidate the previous challenge before issuing a replacement.
+        table("Captcha_Session")->Update(["IsUsed" => 1], ["Id=:id AND IsUsed=0"], [":id" => $sessionId]);
+    }
+
+    $captcha = new Captcha($configName);
+    $captcha->SessionName = $sessionName;
     deliverJson(["session" => $captcha->SessionId, "image" => $captcha->getImageUrl()]);
 });
 
@@ -86,7 +105,8 @@ if ((\_::$Front->DebugMode ?? false) || (\_::$Back->DebugMode ?? false)) {
 
                 // Custom CAPTCHA with Unicode
                 yield Struct::Heading2("Custom CAPTCHA (Unicode)");
-                $unicodeChars = array_merge(range('A', 'Z'), range('أ', 'ي'), range('0', '9'));
+                $arabicPersianChars = preg_split('//u', 'ءأإآابتثجحخدذرزسشصضطظعغفقكلمنهويةىپچژگک', -1, PREG_SPLIT_NO_EMPTY);
+                $unicodeChars = array_merge(range('A', 'Z'), $arabicPersianChars ?: [], range('0', '9'));
                 $unicodeCaptcha = new Captcha("default", $unicodeChars);
                 yield $unicodeCaptcha->Handle();
             }

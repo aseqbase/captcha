@@ -21,6 +21,7 @@ class Captcha extends Module
     public $SessionId = null;
     public $Code = null;
     public $InputName = "captcha_code";
+    public $SessionName = "captcha_session";
     public $RefreshLabel = "Refresh";
     public $RefreshIcon = "rotate-right";
     public $Class = "captcha-container";
@@ -47,6 +48,7 @@ class Captcha extends Module
     public $Length = 5;
     public $AllowedChars = [];
     public $ExpiryMinutes = 10;
+    private $HasCustomAllowedChars = false;
 
     /**
      * Create the CAPTCHA module
@@ -57,6 +59,7 @@ class Captcha extends Module
     {
         parent::__construct();
         $this->ConfigName = $configName ?? $this->ConfigName;
+        $this->HasCustomAllowedChars = is_array($allowedChars) && count($allowedChars) > 0;
         $this->AllowedChars = $allowedChars ?? $this->AllowedChars;
         $this->loadConfig();
         $this->generateSession();
@@ -67,23 +70,26 @@ class Captcha extends Module
      */
     public function loadConfig()
     {
-        $config = table("Captcha_Config")->SelectRow("*", ["Name=:name AND Status=1"], [":name" => $this->ConfigName]);
+        $config = table("Captcha_Config")->SelectRow("*", ["Name=:name AND IsActive=1 AND Status=1"], [":name" => $this->ConfigName]);
         if ($config) {
             $this->ConfigId = $config["Id"];
-            $this->Width = $config["Width"] ?? $this->Width;
-            $this->Height = $config["Height"] ?? $this->Height;
-            $this->FontSize = $config["FontSize"] ?? $this->FontSize;
-            $this->NoiseLevel = $config["NoiseLevel"] ?? $this->NoiseLevel;
-            $this->DistortionLevel = $config["DistortionLevel"] ?? $this->DistortionLevel;
-            $this->Length = $config["Length"] ?? $this->Length;
-            $this->ExpiryMinutes = $config["ExpiryMinutes"] ?? $this->ExpiryMinutes;
-            $this->AllowedChars = json_decode($config["AllowedChars"] ?? "[]", true) ?: $this->AllowedChars;
+            $this->Width = max(100, min(500, (int)($config["Width"] ?? $this->Width)));
+            $this->Height = max(50, min(200, (int)($config["Height"] ?? $this->Height)));
+            $this->FontSize = max(12, min(60, (int)($config["FontSize"] ?? $this->FontSize)));
+            $this->NoiseLevel = max(0, min(5, (int)($config["NoiseLevel"] ?? $this->NoiseLevel)));
+            $this->DistortionLevel = max(0, min(3, (int)($config["DistortionLevel"] ?? $this->DistortionLevel)));
+            $this->Length = max(1, min(32, (int)($config["Length"] ?? $this->Length)));
+            $this->ExpiryMinutes = max(1, min(1440, (int)($config["ExpiryMinutes"] ?? $this->ExpiryMinutes)));
+            $configuredChars = json_decode($config["AllowedChars"] ?? "[]", true);
+            if (!$this->HasCustomAllowedChars && is_array($configuredChars) && !empty($configuredChars)) {
+                $this->AllowedChars = $configuredChars;
+            }
             if (empty($this->AllowedChars)) {
                 $this->AllowedChars = range('A', 'Z');
             }
-            // Load colors if stored
-            $this->BackgroundColor = json_decode($config["BackgroundColor"] ?? "[]", true) ?: $this->BackgroundColor;
-            $this->TextColor = json_decode($config["TextColor"] ?? "[]", true) ?: $this->TextColor;
+            // Load and normalize RGB colors if stored.
+            $this->BackgroundColor = self::NormalizeColor(json_decode($config["BackgroundColor"] ?? "[]", true), $this->BackgroundColor);
+            $this->TextColor = self::NormalizeColor(json_decode($config["TextColor"] ?? "[]", true), $this->TextColor);
             $this->FontPath = $config["FontPath"] ?? $this->FontPath;
             $this->CaseSensitive = (bool)($config["CaseSensitive"] ?? $this->CaseSensitive);
         }
@@ -97,14 +103,15 @@ class Captcha extends Module
         $this->SessionId = bin2hex(random_bytes(32));
         $this->Code = $this->generateCode();
 
-        $expiresAt = date('Y-m-d H:i:s', strtotime("+{$this->ExpiryMinutes} minutes"));
+        $expiryMinutes = max(1, min(1440, (int)$this->ExpiryMinutes));
+        $expiresAt = date('Y-m-d H:i:s', strtotime("+{$expiryMinutes} minutes"));
         $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
         $ua = $_SERVER['HTTP_USER_AGENT'] ?? '';
 
         table("Captcha_Session")->Insert([
             "Id" => $this->SessionId,
             "ConfigId" => $this->ConfigId,
-            "Code" => $this->CaseSensitive ? $this->Code : strtoupper($this->Code),
+            "Code" => self::NormalizeCode($this->Code, $this->CaseSensitive),
             "IpAddress" => $ip,
             "UserAgent" => $ua,
             "ExpiresAt" => $expiresAt
@@ -118,14 +125,18 @@ class Captcha extends Module
      */
     public function generateCode()
     {
-        $chars = $this->AllowedChars;
+        $chars = is_array($this->AllowedChars) ? $this->AllowedChars : [];
+        $chars = array_values(array_filter(array_map('strval', $chars), static fn($char) => $char !== ''));
         if (empty($chars)) {
             $chars = array_merge(range('A', 'Z'), range('0', '9'));
         }
 
+        // Bound configuration values so malformed database settings cannot create
+        // unbounded work or unexpectedly large CAPTCHA values.
+        $length = max(1, min(32, (int)$this->Length));
         $code = '';
         $maxIndex = count($chars) - 1;
-        for ($i = 0; $i < $this->Length; $i++) {
+        for ($i = 0; $i < $length; $i++) {
             $code .= $chars[random_int(0, $maxIndex)];
         }
         return $code;
@@ -147,8 +158,8 @@ class Captcha extends Module
      */
     public function validate($inputCode, $sessionId = null)
     {
-        $sessionId = $sessionId ?? $this->SessionId ?? get(popReceived("captcha_session", "POST"), "captcha_session");
-        if (!$sessionId) {
+        $sessionId = $sessionId ?? get(popReceived($this->SessionName, "POST"), $this->SessionName) ?? $this->SessionId;
+        if (!is_string($sessionId) || preg_match('/\\A[a-f0-9]{64}\\z/i', $sessionId) !== 1 || !is_string($inputCode)) {
             return false;
         }
 
@@ -161,7 +172,15 @@ class Captcha extends Module
         }
 
         $expectedCode = $session["Code"];
-        $inputCode = $this->CaseSensitive ? $inputCode : strtoupper(trim($inputCode));
+        $caseSensitive = $this->CaseSensitive;
+        if (!empty($session["ConfigId"])) {
+            $config = table("Captcha_Config")->SelectRow("CaseSensitive", ["Id=:id AND IsActive=1 AND Status=1"], [":id" => $session["ConfigId"]]);
+            if (!$config) {
+                return false;
+            }
+            $caseSensitive = (bool)($config["CaseSensitive"] ?? false);
+        }
+        $inputCode = self::NormalizeCode($inputCode, $caseSensitive);
 
         if ($inputCode !== $expectedCode) {
             return false;
@@ -208,13 +227,17 @@ class Captcha extends Module
         $x = 10;
         $y = $this->Height / 2 + $fontSize / 3;
 
-        for ($i = 0; $i < strlen($this->Code); $i++) {
-            $char = $this->Code[$i];
+        $characters = preg_split('//u', $this->Code, -1, PREG_SPLIT_NO_EMPTY);
+        if ($characters === false) {
+            $characters = str_split($this->Code);
+        }
+        for ($i = 0; $i < count($characters); $i++) {
+            $char = $characters[$i];
             $angle = random_int(-15, 15);
             $charX = $x + $i * $charWidth + random_int(-3, 3);
             $charY = $y + random_int(-5, 5);
 
-            if ($this->FontPath && file_exists($this->FontPath)) {
+            if ($this->FontPath && file_exists($this->FontPath) && function_exists("imagettftext")) {
                 imagettftext($image, $fontSize, $angle, $charX, $charY, $textColor, $this->FontPath, $char);
             } else {
                 imagestring($image, 5, $charX, $charY - $fontSize/2, $char, $textColor);
@@ -287,7 +310,7 @@ class Captcha extends Module
             $this->generateSession();
         }
 
-        $hiddenInput = Struct::HiddenInput("captcha_session", $this->SessionId);
+        $hiddenInput = Struct::HiddenInput($this->SessionName, $this->SessionId);
         $imageUrl = $this->getImageUrl();
         $mainClass = $this->MainClass ?? "captcha-" . substr($this->SessionId, 0, 8);
 
@@ -304,7 +327,6 @@ class Captcha extends Module
                 "javascript:void(0)",
                 [
                     "class" => "btn btn-sm btn-outline-secondary captcha-refresh",
-                    "onclick" => "_('#captcha-img-{$mainClass}').attr('src', '{$imageUrl}?' + Date.now())",
                     "title" => $this->RefreshLabel
                 ]
             ) : ""
@@ -321,7 +343,7 @@ class Captcha extends Module
 
         $content[] = $hiddenInput;
 
-        return Struct::Division($content, ["class" => $this->Class]);
+        return Struct::Division($content, ["class" => $this->Class, "id" => $mainClass]);
     }
 
     /**
@@ -329,13 +351,45 @@ class Captcha extends Module
      */
     public function GetScript()
     {
-        $mainClass = $this->MainClass ?? "captcha-" . substr($this->SessionId, 0, 8);
+        $sessionName = json_encode($this->SessionName);
         return Struct::Script("
-            _('.captcha-refresh').on('click', function() {
-                var img = _('#captcha-img-{$mainClass}');
-                var src = img.attr('src').split('?')[0];
-                img.attr('src', src + '?' + Date.now());
-            });
+            if (!window.__aseqbaseCaptchaRefreshBound) {
+                window.__aseqbaseCaptchaRefreshBound = true;
+                document.addEventListener('click', async function(event) {
+                    const button = event.target.closest('.captcha-refresh');
+                if (!button) return;
+
+                const wrapper = button.closest('.captcha-image-wrapper');
+                const container = wrapper ? wrapper.parentElement : null;
+                if (!container) return;
+
+                const image = wrapper.querySelector('img');
+                const sessionName = {$sessionName};
+                const sessionInput = Array.from(container.querySelectorAll('input')).find(input => input.name === sessionName);
+                if (!image || !sessionInput) return;
+
+                button.disabled = true;
+                try {
+                    const body = new URLSearchParams();
+                    body.set({$sessionName}, sessionInput.value);
+                    const response = await fetch('/captcha/refresh', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'},
+                        body: body.toString()
+                    });
+                    const result = await response.json();
+                    if (!response.ok || !result.session || !result.image) {
+                        throw new Error('Unable to refresh CAPTCHA');
+                    }
+                    sessionInput.value = result.session;
+                    image.src = result.image + (result.image.includes('?') ? '&' : '?') + Date.now();
+                } catch (error) {
+                    console.error(error);
+                    } finally {
+                        button.disabled = false;
+                    }
+                });
+            }
         ");
     }
 
@@ -344,13 +398,13 @@ class Captcha extends Module
      * @param array $data Form data
      * @return bool
      */
-    public static function ValidateFromPost($data = null)
+    public static function ValidateFromPost($data = null, $inputName = "captcha_code", $sessionName = "captcha_session")
     {
         $data = $data ?? receive();
-        $sessionId = get($data, "captcha_session");
-        $code = get($data, "captcha_code");
+        $sessionId = get($data, $sessionName);
+        $code = get($data, $inputName);
 
-        if (!$sessionId || !$code) {
+        if (!is_string($sessionId) || preg_match('/\\A[a-f0-9]{64}\\z/i', $sessionId) !== 1 || !is_string($code) || trim($code) === "") {
             return false;
         }
 
@@ -363,7 +417,12 @@ class Captcha extends Module
         }
 
         $expectedCode = $session["Code"];
-        $inputCode = strtoupper(trim($code));
+        $config = table("Captcha_Config")->SelectRow("CaseSensitive", ["Id=:id AND IsActive=1 AND Status=1"], [":id" => $session["ConfigId"]]);
+        if (!$config) {
+            return false;
+        }
+        $caseSensitive = (bool)($config["CaseSensitive"] ?? false);
+        $inputCode = self::NormalizeCode($code, $caseSensitive);
 
         if ($inputCode !== $expectedCode) {
             return false;
@@ -376,6 +435,29 @@ class Captcha extends Module
         ], ["Id=:id"], [":id" => $sessionId]);
 
         return true;
+    }
+
+    /**
+     * Normalize an RGB color triplet to valid GD channel values.
+     */
+    private static function NormalizeColor($color, $fallback)
+    {
+        if (!is_array($color) || count($color) !== 3) {
+            return $fallback;
+        }
+        return array_map(static fn($channel) => max(0, min(255, (int)$channel)), array_values($color));
+    }
+
+    /**
+     * Normalize CAPTCHA input consistently with the session's case-sensitivity setting.
+     */
+    private static function NormalizeCode($code, $caseSensitive)
+    {
+        $code = trim($code);
+        if ($caseSensitive) {
+            return $code;
+        }
+        return function_exists("mb_strtoupper") ? mb_strtoupper($code, "UTF-8") : strtoupper($code);
     }
 
     /**

@@ -8,7 +8,6 @@ Image generator CAPTCHA acceptor with admin panel for aseqbase website.
 - **Admin Panel**: Manage CAPTCHA configurations and target forms
 - **Form Integration**: Automatically inject CAPTCHA into targeted forms
 - **Session Management**: Secure CAPTCHA session handling with expiry
-- **Multiple Types**: Support for image, math, and text CAPTCHAs
 - **Unicode Support**: Customizable allowed character sets including Unicode
 
 ## Installation
@@ -28,11 +27,13 @@ The plugin creates three tables:
 
 ## Configuration
 
+The current implementation supports **image CAPTCHA** only. Math and text modes are not offered in the admin panel because they are not implemented yet.
+
 The plugin can be configured via the admin panel at `/administrator/captcha/configs` or by modifying the plugin properties in `model/plugin/Captcha.php`:
 
 ```php
 // Default CAPTCHA settings
-$DefaultType = "image";           // image, math, text
+$DefaultType = "image";           // image (math/text modes are not implemented)
 $DefaultWidth = 200;
 $DefaultHeight = 80;
 $DefaultFontSize = 30;
@@ -73,12 +74,15 @@ echo $captcha->Handle();  // Renders CAPTCHA field
 
 ### Custom Character Sets
 
+For non-ASCII characters (such as Persian or Arabic), set `FontPath` to a TTF font containing the required glyphs and use a GD build with FreeType support. The built-in GD bitmap-font fallback is ASCII-only.
+
 ```php
 // Numbers only
 $captcha = new Captcha("default", range(0, 9));
 
 // Unicode (Persian/Arabic + English)
-$chars = array_merge(range('A', 'Z'), range('أ', 'ي'), range('0', '9'));
+$arabicPersianChars = preg_split('//u', 'ءأإآابتثجحخدذرزسشصضطظعغفقكلمنهويةىپچژگک', -1, PREG_SPLIT_NO_EMPTY);
+$chars = array_merge(range('A', 'Z'), $arabicPersianChars ?: [], range('0', '9'));
 $captcha = new Captcha("default", $chars);
 ```
 

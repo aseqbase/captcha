@@ -40,6 +40,8 @@ function captchaGetFormField($formName)
 
     module("Captcha");
     $captcha = new Captcha($config["Name"]);
+    $captcha->InputName = \_::$Joint->Captcha->InputName ?? $captcha->InputName;
+    $captcha->SessionName = \_::$Joint->Captcha->SessionName ?? $captcha->SessionName;
     return $captcha->GetInner();
 }
 
@@ -50,7 +52,11 @@ function captchaValidateForm($formName, $data = null)
     if (!$config) return true; // No CAPTCHA required
 
     $data = $data ?? receive();
-    return Captcha::ValidateFromPost($data);
+    return Captcha::ValidateFromPost(
+        $data,
+        \_::$Joint->Captcha->InputName ?? "captcha_code",
+        \_::$Joint->Captcha->SessionName ?? "captcha_session"
+    );
 }
 
 // Periodic cleanup of expired CAPTCHA sessions
