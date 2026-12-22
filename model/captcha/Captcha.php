@@ -353,8 +353,10 @@ class Captcha extends Module
     {
         $sessionName = json_encode($this->SessionName);
         return Struct::Script("
-            document.addEventListener('click', async function(event) {
-                const button = event.target.closest('.captcha-refresh');
+            if (!window.__aseqbaseCaptchaRefreshBound) {
+                window.__aseqbaseCaptchaRefreshBound = true;
+                document.addEventListener('click', async function(event) {
+                    const button = event.target.closest('.captcha-refresh');
                 if (!button) return;
 
                 const wrapper = button.closest('.captcha-image-wrapper');
@@ -383,10 +385,11 @@ class Captcha extends Module
                     image.src = result.image + (result.image.includes('?') ? '&' : '?') + Date.now();
                 } catch (error) {
                     console.error(error);
-                } finally {
-                    button.disabled = false;
-                }
-            });
+                    } finally {
+                        button.disabled = false;
+                    }
+                });
+            }
         ");
     }
 
