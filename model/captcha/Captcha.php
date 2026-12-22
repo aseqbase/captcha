@@ -356,11 +356,13 @@ class Captcha extends Module
                 const button = event.target.closest('.captcha-refresh');
                 if (!button) return;
 
-                const container = button.closest('.captcha-container');
+                const wrapper = button.closest('.captcha-image-wrapper');
+                const container = wrapper ? wrapper.parentElement : null;
                 if (!container) return;
 
-                const image = container.querySelector('img.captcha-image');
-                const sessionInput = container.querySelector('input[name=' + {$sessionName} + ']');
+                const image = wrapper.querySelector('img');
+                const sessionName = {$sessionName};
+                const sessionInput = Array.from(container.querySelectorAll('input')).find(input => input.name === sessionName);
                 if (!image || !sessionInput) return;
 
                 button.disabled = true;
