@@ -41,7 +41,7 @@ $routeHandler = function ($data) {
             $std = new stdClass();
             $std->Type = "Select";
             $std->Value = $v ?? \_::$Joint->Captcha->DefaultType;
-            $std->Options = ["image" => "Image CAPTCHA", "math" => "Math CAPTCHA", "text" => "Text CAPTCHA"];
+            $std->Options = ["image" => "Image CAPTCHA"];
             return $std;
         },
         "Width" => function ($t, $v) {
