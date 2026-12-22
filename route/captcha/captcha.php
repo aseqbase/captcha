@@ -105,7 +105,8 @@ if ((\_::$Front->DebugMode ?? false) || (\_::$Back->DebugMode ?? false)) {
 
                 // Custom CAPTCHA with Unicode
                 yield Struct::Heading2("Custom CAPTCHA (Unicode)");
-                $unicodeChars = array_merge(range('A', 'Z'), range('أ', 'ي'), range('0', '9'));
+                $arabicPersianChars = preg_split('//u', 'ءأإآابتثجحخدذرزسشصضطظعغفقكلمنهويةىپچژگک', -1, PREG_SPLIT_NO_EMPTY);
+                $unicodeChars = array_merge(range('A', 'Z'), $arabicPersianChars ?: [], range('0', '9'));
                 $unicodeCaptcha = new Captcha("default", $unicodeChars);
                 yield $unicodeCaptcha->Handle();
             }
