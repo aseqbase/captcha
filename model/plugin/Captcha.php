@@ -64,7 +64,7 @@ class Captcha // extends \MiMFa\Library\PluginBase
     /**
      * Default CAPTCHA type (image, math, text)
      * @field select
-     * @options image,math,text
+     * @options image
      */
     public $DefaultType = "image";
 
@@ -260,6 +260,10 @@ class Captcha // extends \MiMFa\Library\PluginBase
      */
     public function getConfigForForm($form)
     {
+        if (!$this->Enabled || !is_array($form)) {
+            return null;
+        }
+
         $targets = table("Captcha_Target")
             ->Select("t.*, c.*")
             ->Join("Captcha_Config c", "t.ConfigId=c.Id")
@@ -328,7 +332,8 @@ class Captcha // extends \MiMFa\Library\PluginBase
      */
     public function maybeCleanExpired()
     {
-        if (random_int(1, $this->CleanupProbability) === 1) {
+        $probability = max(1, min(100000, (int)$this->CleanupProbability));
+        if (random_int(1, $probability) === 1) {
             $this->cleanExpired();
         }
     }
