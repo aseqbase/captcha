@@ -81,7 +81,8 @@ For non-ASCII characters (such as Persian or Arabic), set `FontPath` to a TTF fo
 $captcha = new Captcha("default", range(0, 9));
 
 // Unicode (Persian/Arabic + English)
-$chars = array_merge(range('A', 'Z'), range('أ', 'ي'), range('0', '9'));
+$arabicPersianChars = preg_split('//u', 'ءأإآابتثجحخدذرزسشصضطظعغفقكلمنهويةىپچژگک', -1, PREG_SPLIT_NO_EMPTY);
+$chars = array_merge(range('A', 'Z'), $arabicPersianChars ?: [], range('0', '9'));
 $captcha = new Captcha("default", $chars);
 ```
 
