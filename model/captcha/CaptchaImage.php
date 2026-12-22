@@ -51,17 +51,29 @@ class CaptchaImage
      */
     private static function OutputImage($code, $config)
     {
-        $width = $config["Width"] ?? 200;
-        $height = $config["Height"] ?? 80;
-        $fontSize = $config["FontSize"] ?? 30;
-        $noiseLevel = $config["NoiseLevel"] ?? 3;
-        $distortionLevel = $config["DistortionLevel"] ?? 2;
-        $bgColor = json_decode($config["BackgroundColor"] ?? "[]", true) ?: [240, 240, 240];
-        $textColor = json_decode($config["TextColor"] ?? "[]", true) ?: [0, 0, 0];
-        $fontPath = $config["FontPath"] ?? null;
-        $caseSensitive = (bool)($config["CaseSensitive"] ?? false);
+        // Clamp database-backed values to the same safe ranges exposed by the admin UI.
+        $width = max(100, min(500, (int)($config["Width"] ?? 200)));
+        $height = max(50, min(200, (int)($config["Height"] ?? 80)));
+        $fontSize = max(12, min(60, (int)($config["FontSize"] ?? 30)));
+        $noiseLevel = max(0, min(5, (int)($config["NoiseLevel"] ?? 3)));
+        $distortionLevel = max(0, min(3, (int)($config["DistortionLevel"] ?? 2)));
+
+        $normalizeColor = static function ($value, $fallback) {
+            $color = is_string($value) ? json_decode($value, true) : $value;
+            if (!is_array($color) || count($color) !== 3) {
+                return $fallback;
+            }
+            return array_map(static fn($channel) => max(0, min(255, (int)$channel)), array_values($color));
+        };
+        $bgColor = $normalizeColor($config["BackgroundColor"] ?? null, [240, 240, 240]);
+        $textColor = $normalizeColor($config["TextColor"] ?? null, [0, 0, 0]);
+        $fontPath = is_string($config["FontPath"] ?? null) ? $config["FontPath"] : null;
 
         $image = imagecreatetruecolor($width, $height);
+        if (!$image) {
+            responseStatus(500);
+            return;
+        }
 
         // Background
         $bg = imagecolorallocate($image, ...$bgColor);
@@ -133,10 +145,10 @@ class CaptchaImage
         // Add random lines
         $lineCount = $level;
         for ($i = 0; $i < $lineCount; $i++) {
-            $x1 = random_int(0, $width);
-            $y1 = random_int(0, $height);
-            $x2 = random_int(0, $width);
-            $y2 = random_int(0, $height);
+            $x1 = random_int(0, $width - 1);
+            $y1 = random_int(0, $height - 1);
+            $x2 = random_int(0, $width - 1);
+            $y2 = random_int(0, $height - 1);
             $color = imagecolorallocate($image, random_int(100, 200), random_int(100, 200), random_int(100, 200));
             imageline($image, $x1, $y1, $x2, $y2, $color);
         }
