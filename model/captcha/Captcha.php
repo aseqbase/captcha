@@ -73,13 +73,13 @@ class Captcha extends Module
         $config = table("Captcha_Config")->SelectRow("*", ["Name=:name AND IsActive=1 AND Status=1"], [":name" => $this->ConfigName]);
         if ($config) {
             $this->ConfigId = $config["Id"];
-            $this->Width = $config["Width"] ?? $this->Width;
-            $this->Height = $config["Height"] ?? $this->Height;
-            $this->FontSize = $config["FontSize"] ?? $this->FontSize;
-            $this->NoiseLevel = $config["NoiseLevel"] ?? $this->NoiseLevel;
-            $this->DistortionLevel = $config["DistortionLevel"] ?? $this->DistortionLevel;
-            $this->Length = $config["Length"] ?? $this->Length;
-            $this->ExpiryMinutes = $config["ExpiryMinutes"] ?? $this->ExpiryMinutes;
+            $this->Width = max(100, min(500, (int)($config["Width"] ?? $this->Width)));
+            $this->Height = max(50, min(200, (int)($config["Height"] ?? $this->Height)));
+            $this->FontSize = max(12, min(60, (int)($config["FontSize"] ?? $this->FontSize)));
+            $this->NoiseLevel = max(0, min(5, (int)($config["NoiseLevel"] ?? $this->NoiseLevel)));
+            $this->DistortionLevel = max(0, min(3, (int)($config["DistortionLevel"] ?? $this->DistortionLevel)));
+            $this->Length = max(1, min(32, (int)($config["Length"] ?? $this->Length)));
+            $this->ExpiryMinutes = max(1, min(1440, (int)($config["ExpiryMinutes"] ?? $this->ExpiryMinutes)));
             $configuredChars = json_decode($config["AllowedChars"] ?? "[]", true);
             if (!$this->HasCustomAllowedChars && is_array($configuredChars) && !empty($configuredChars)) {
                 $this->AllowedChars = $configuredChars;
@@ -87,9 +87,9 @@ class Captcha extends Module
             if (empty($this->AllowedChars)) {
                 $this->AllowedChars = range('A', 'Z');
             }
-            // Load colors if stored
-            $this->BackgroundColor = json_decode($config["BackgroundColor"] ?? "[]", true) ?: $this->BackgroundColor;
-            $this->TextColor = json_decode($config["TextColor"] ?? "[]", true) ?: $this->TextColor;
+            // Load and normalize RGB colors if stored.
+            $this->BackgroundColor = self::NormalizeColor(json_decode($config["BackgroundColor"] ?? "[]", true), $this->BackgroundColor);
+            $this->TextColor = self::NormalizeColor(json_decode($config["TextColor"] ?? "[]", true), $this->TextColor);
             $this->FontPath = $config["FontPath"] ?? $this->FontPath;
             $this->CaseSensitive = (bool)($config["CaseSensitive"] ?? $this->CaseSensitive);
         }
@@ -103,7 +103,8 @@ class Captcha extends Module
         $this->SessionId = bin2hex(random_bytes(32));
         $this->Code = $this->generateCode();
 
-        $expiresAt = date('Y-m-d H:i:s', strtotime("+{$this->ExpiryMinutes} minutes"));
+        $expiryMinutes = max(1, min(1440, (int)$this->ExpiryMinutes));
+        $expiresAt = date('Y-m-d H:i:s', strtotime("+{$expiryMinutes} minutes"));
         $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
         $ua = $_SERVER['HTTP_USER_AGENT'] ?? '';
 
@@ -431,6 +432,17 @@ class Captcha extends Module
         ], ["Id=:id"], [":id" => $sessionId]);
 
         return true;
+    }
+
+    /**
+     * Normalize an RGB color triplet to valid GD channel values.
+     */
+    private static function NormalizeColor($color, $fallback)
+    {
+        if (!is_array($color) || count($color) !== 3) {
+            return $fallback;
+        }
+        return array_map(static fn($channel) => max(0, min(255, (int)$channel)), array_values($color));
     }
 
     /**
