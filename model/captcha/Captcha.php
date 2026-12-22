@@ -159,7 +159,7 @@ class Captcha extends Module
     public function validate($inputCode, $sessionId = null)
     {
         $sessionId = $sessionId ?? get(popReceived($this->SessionName, "POST"), $this->SessionName) ?? $this->SessionId;
-        if (!is_string($sessionId) || !is_string($inputCode) || $sessionId === "") {
+        if (!is_string($sessionId) || preg_match('/\\A[a-f0-9]{64}\\z/i', $sessionId) !== 1 || !is_string($inputCode)) {
             return false;
         }
 
@@ -404,7 +404,7 @@ class Captcha extends Module
         $sessionId = get($data, $sessionName);
         $code = get($data, $inputName);
 
-        if (!is_string($sessionId) || !is_string($code) || $sessionId === "" || trim($code) === "") {
+        if (!is_string($sessionId) || preg_match('/\\A[a-f0-9]{64}\\z/i', $sessionId) !== 1 || !is_string($code) || trim($code) === "") {
             return false;
         }
 
