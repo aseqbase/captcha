@@ -8,13 +8,11 @@ $routeHandler = function ($data) {
     module("Table");
     $module = new Table(table("Captcha_Config"));
     $module->KeyColumns = ["Name", "Title"];
-    $module->IncludeColumns = ["Id", "Name", "Title", "Description", "IsActive", "CaptchaType", "Width", "Height", "Length", "ExpiryMinutes", "NoiseLevel", "DistortionLevel", "Status", "CreateTime", "UpdateTime"];
+    $module->IncludeColumns = ["Id", "Name", "Title", "Description", "IsActive", "CaptchaType", "Width", "Height", "FontSize", "Length", "ExpiryMinutes", "NoiseLevel", "DistortionLevel", "AllowedChars", "BackgroundColor", "TextColor", "FontPath", "CaseSensitive", "Status", "CreateTime", "UpdateTime"];
     $module->ExcludeColumns = ["Id"];
     $module->SelectCondition = "ORDER BY UpdateTime DESC";
     $module->PrependControls = fn($v, $row) => [
-        Struct::Icon("cog", "/administrator/captcha/targets?ConfigId=$v", ["tooltip" => "Manage Targets"]),
-        Struct::Icon("eye", "/captcha/image/$v", ["tooltip" => "Preview CAPTCHA", "target" => "blank"]),
-        Struct::Icon("list-alt", "/administrator/captcha/targets?ConfigId=$v", ["tooltip" => "Manage Target Forms"])
+        Struct::Icon("target", "/administrator/captcha/targets?ConfigId=$v", ["tooltip" => "Manage Target Forms"])
     ];
     $module->RemoveRequestHandler = fn($id) => \_::$Back->DataBase->if()->Table("Captcha_Target")->Delete("ConfigId=:Id", [":Id" => $id])->then()->Table("Captcha_Session")->Delete("ConfigId=:Id", [":Id" => $id])?null:null;
     $module->Controlable = $module->Updatable = true;
