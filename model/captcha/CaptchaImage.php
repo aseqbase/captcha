@@ -20,7 +20,7 @@ class CaptchaImage
     public static function HandleImage($sessionId = null)
     {
         $sessionId = $sessionId ?? get(receiveGet(), "id");
-        if (!$sessionId) {
+        if (!is_string($sessionId) || preg_match('/\\A[a-f0-9]{64}\\z/i', $sessionId) !== 1) {
             responseStatus(400);
             return;
         }
