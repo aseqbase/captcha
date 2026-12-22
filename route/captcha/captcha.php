@@ -17,14 +17,17 @@ use MiMFa\Module\Captcha\Captcha;
 
 // CAPTCHA Refresh endpoint (AJAX)
 \_::$Router->On("captcha/refresh")->Post(function() {
-    $sessionId = get(popReceived("captcha_session", "POST"), "captcha_session");
-    if ($sessionId) {
-        // Invalidate old session
-        table("Captcha_Session")->Update(["IsUsed" => 1], ["Id=:id"], [":id" => $sessionId]);
-    }
-    // Generate new CAPTCHA
     module("Captcha");
+    $sessionName = \_::$Joint->Captcha->SessionName ?? "captcha_session";
+    $data = receive();
+    $sessionId = get($data, $sessionName);
+    if (is_string($sessionId) && $sessionId !== "") {
+        // Invalidate the previous challenge before issuing a replacement.
+        table("Captcha_Session")->Update(["IsUsed" => 1], ["Id=:id AND IsUsed=0"], [":id" => $sessionId]);
+    }
+
     $captcha = new Captcha(\_::$Joint->Captcha->DefaultConfigName);
+    $captcha->SessionName = $sessionName;
     deliverJson(["session" => $captcha->SessionId, "image" => $captcha->getImageUrl()]);
 });
 
