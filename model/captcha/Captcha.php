@@ -430,6 +430,17 @@ class Captcha extends Module
     }
 
     /**
+     * Invalidate an existing, unexpired CAPTCHA session during refresh.
+     */
+    public static function InvalidateSession($sessionId): bool
+    {
+        if (!is_string($sessionId) || preg_match('/\\A[a-f0-9]{64}\\z/i', $sessionId) !== 1) {
+            return false;
+        }
+        return self::ConsumeSession($sessionId);
+    }
+
+    /**
      * Atomically mark a CAPTCHA session as used.
      *
      * The affected-row count is checked so only the request that changes
