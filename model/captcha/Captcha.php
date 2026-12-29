@@ -186,13 +186,9 @@ class Captcha extends Module
             return false;
         }
 
-        // Mark as used
-        table("Captcha_Session")->Update([
-            "IsUsed" => 1,
-            "UsedAt" => date('Y-m-d H:i:s')
-        ], ["Id=:id"], [":id" => $sessionId]);
-
-        return true;
+        // Atomically consume the challenge. A conditional UPDATE prevents
+        // concurrent requests from successfully validating the same session.
+        return self::ConsumeSession($sessionId);
     }
 
     /**
@@ -428,13 +424,33 @@ class Captcha extends Module
             return false;
         }
 
-        // Mark as used
-        table("Captcha_Session")->Update([
-            "IsUsed" => 1,
-            "UsedAt" => date('Y-m-d H:i:s')
-        ], ["Id=:id"], [":id" => $sessionId]);
+        // Atomically consume the challenge. A conditional UPDATE prevents
+        // concurrent requests from successfully validating the same session.
+        return self::ConsumeSession($sessionId);
+    }
 
-        return true;
+    /**
+     * Atomically mark a CAPTCHA session as used.
+     *
+     * The affected-row count is checked so only the request that changes
+     * IsUsed from 0 to 1 can validate the session successfully.
+     */
+    private static function ConsumeSession(string $sessionId): bool
+    {
+        $table = table("Captcha_Session");
+        $params = [
+            "IsUsed" => 1,
+            "UsedAt" => date('Y-m-d H:i:s'),
+            ":id" => $sessionId
+        ];
+        $condition = ["Id=:id AND ExpiresAt > NOW() AND IsUsed=0"];
+        $query = $table->UpdateQuery($condition, $params);
+        $database = $table->GetDatabase();
+        $statement = $database->Execute($query, $params, $executed);
+
+        return $executed && is_object($statement)
+            && method_exists($statement, "rowCount")
+            && $statement->rowCount() === 1;
     }
 
     /**
