@@ -2,7 +2,13 @@
     "name": "aseqbase/captcha",
     "description": "CAPTCHA Plugin for aseqbase - Image generator CAPTCHA acceptor with admin panel",
     "type": "aseqbase-plugin",
-    "keywords": ["aseqbase", "captcha", "security", "form", "validation"],
+    "keywords": [
+        "aseqbase",
+        "captcha",
+        "security",
+        "form",
+        "validation"
+    ],
     "homepage": "https://github.com/aseqbase/captcha",
     "license": "MIT",
     "authors": [
@@ -14,8 +20,8 @@
         }
     ],
     "require": {
-        "php": ">=8.1",
-        "aseqbase/aseqbase": "^1.0",
+        "php": ">=8.2",
+        "aseqbase/aseqbase": "^8.1",
         "ext-gd": "*"
     },
     "require-dev": {
