@@ -161,9 +161,9 @@ $('.captcha-refresh').on('click', function() {
 
 ## Requirements
 
-- PHP >= 8.1
+- PHP >= 8.2
 - GD extension
-- aseqbase >= 1.0
+- aseqbase >= 8.1
 
 ## License
 
