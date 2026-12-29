@@ -38,8 +38,8 @@ use MiMFa\Module\Captcha\Captcha;
             }
         }
 
-        // Invalidate the previous challenge before issuing a replacement.
-        table("Captcha_Session")->Update(["IsUsed" => 1], ["Id=:id AND IsUsed=0"], [":id" => $sessionId]);
+        // Atomically invalidate the previous challenge before issuing a replacement.
+        Captcha::InvalidateSession($sessionId);
     }
 
     $captcha = new Captcha($configName);
